@@ -7,14 +7,15 @@ import { profile } from '../data/profile';
 interface Props {
   title?: string;
   description?: string;
-  /** 首页全屏 Hero 时让顶栏透明叠加 */
-  overlayHeader?: boolean;
-  /** 笔记正文使用白底长文排版 */
   paper?: boolean;
 }
 
-const { title, description = `${profile.name} · ${profile.title} —— ${profile.tagline}`, overlayHeader = false, paper = false } = Astro.props;
-const fullTitle = title ? `${title} | ${profile.name}` : `${profile.name} · ${profile.title}`;
+const {
+  title,
+  description = `${profile.name}，${profile.title}`,
+  paper = false,
+} = Astro.props;
+const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — ${profile.title}`;
 ---
 
 <!doctype html>
@@ -26,12 +27,12 @@ const fullTitle = title ? `${title} | ${profile.name}` : `${profile.name} · ${p
     <meta name="description" content={description} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta name="theme-color" content="#0a0b0d" />
+    <meta name="theme-color" content="#0e1013" />
     <title>{fullTitle}</title>
   </head>
-  <body class:list={['min-h-screen flex flex-col', paper ? 'bg-paper text-zinc-800' : 'bg-ink-950']}>
-    <Header overlay={overlayHeader} paper={paper} />
-    <main class:list={['flex-1', !overlayHeader && 'pt-16']}>
+  <body class:list={['min-h-screen flex flex-col', paper ? 'bg-paper text-zinc-800' : 'bg-ink-950 text-fg']}>
+    <Header paper={paper} />
+    <main class="flex-1 pt-16">
       <slot />
     </main>
     <Footer paper={paper} />

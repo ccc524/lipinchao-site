@@ -2,188 +2,124 @@
 import { profile } from '../data/profile';
 ---
 
-<section class="relative flex min-h-screen flex-col justify-between overflow-hidden border-b border-ink-700 bg-ink-950">
-  <!-- 背景层：透视网格与光晕 -->
-  <div class="bg-grid pointer-events-none absolute inset-0 opacity-70"></div>
-  <div
-    class="pointer-events-none absolute left-1/2 top-1/2 h-[540px] w-[540px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/10 blur-[120px]"
-  >
-  </div>
+<section class="border-b border-ink-700/80">
+  <div class="mx-auto grid max-w-5xl items-center gap-12 px-6 py-16 md:py-22 lg:grid-cols-12">
+    <!-- 左侧：克制清晰的身份与核心经历定位（零装饰英文小字） -->
+    <div class="lg:col-span-6">
+      <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+        {profile.name}
+      </h1>
+      <p class="mt-2 text-lg font-medium text-accent">
+        {profile.title}
+      </p>
 
-  <!-- MuJoCo WASM 画布挂载容器（一期为可交互骨骼线框预览舞台，二期无缝替换为真实 MuJoCo WebAssembly + Three.js 场景） -->
-  <div id="mujoco-g1-stage" class="relative mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pt-20 pb-8">
-    <div class="grid items-center gap-10 lg:grid-cols-12">
-      <!-- 左侧个人定位与核心入口 -->
-      <div class="relative z-10 lg:col-span-6">
-        <div class="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 font-mono text-xs text-accent">
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-accent"></span>
-          EMBODIED AI · ROBOTICS · FULL-STACK
-        </div>
+      <p class="mt-6 max-w-lg text-[15px] leading-relaxed text-muted">
+        两年具身智能与机器人平台一线实战：独立完成宇树 G1 人形机器人 3D 激光 SLAM 与多外设集成，主导消防单兵实时态势感知平台全栈开发上线，并负责百万级异构多机器人管控平台架构与交付。
+      </p>
 
-        <h1 class="mt-5 text-4xl font-bold tracking-tight text-fg sm:text-5xl lg:text-6xl">
-          <span>{profile.name}</span>
-          <span class="mt-2 block text-gradient text-2xl font-semibold sm:text-3xl">{profile.tagline}</span>
-        </h1>
-
-        <p class="mt-3 font-mono text-sm tracking-widest text-accent/90">{profile.subTagline}</p>
-
-        <p class="mt-5 max-w-xl text-base leading-relaxed text-muted">
-          {profile.intro}
-        </p>
-
-        <div class="mt-8 flex flex-wrap items-center gap-3.5">
-          <a
-            href="/projects"
-            class="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink-950 transition hover:brightness-110"
-          >
-            查看核心项目
-            <span aria-hidden="true">→</span>
-          </a>
-          <a
-            href="/about"
-            class="inline-flex items-center gap-2 rounded-xl border border-ink-600 bg-ink-900/80 px-5 py-3 text-sm font-medium text-fg transition hover:border-accent/50 hover:text-accent"
-          >
-            个人简介与履历
-          </a>
-          <a
-            href="/notes"
-            class="inline-flex items-center gap-1.5 px-3 py-3 text-sm text-muted transition hover:text-fg"
-          >
-            实战笔记
-          </a>
-        </div>
-      </div>
-
-      <!-- 右侧：宇树 G1 MuJoCo 仿真舞台容器（一期骨骼与遥测 HUD 预览，二期挂载 MuJoCo WASM） -->
-      <div class="relative z-10 lg:col-span-6">
-        <div
-          id="g1-preview-card"
-          class="relative overflow-hidden rounded-2xl border border-ink-700 bg-ink-900/75 p-5 backdrop-blur-md glow-accent"
+      <div class="mt-8 flex flex-wrap items-center gap-3">
+        <a
+          href="/projects"
+          class="rounded-lg bg-fg px-5 py-2.5 text-sm font-medium text-ink-950 transition hover:bg-white"
         >
-          <!-- 顶部仿真状态栏 -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 pb-3 font-mono text-xs">
-            <div class="flex items-center gap-2 text-fg">
-              <span class="h-2 w-2 rounded-full bg-accent"></span>
-              <span>unitree_g1_edu.xml</span>
-              <span class="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] text-muted">MuJoCo Stage</span>
-            </div>
-            <span class="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn ring-1 ring-warn/40">
-              一期舞台骨架 · 二期接入实时物理引擎
-            </span>
-          </div>
+          查看项目经历
+        </a>
+        <a
+          href="/about"
+          class="rounded-lg border border-ink-600 px-5 py-2.5 text-sm font-medium text-fg transition hover:border-muted"
+        >
+          个人简介
+        </a>
+      </div>
+    </div>
 
-          <!-- 交互骨骼示意舞台（支持鼠标悬停关节高亮与姿态切换） -->
-          <div class="relative my-3 grid h-80 place-items-center overflow-hidden rounded-xl border border-ink-800 bg-ink-950/90">
-            <!-- 地面透视圆环 -->
-            <svg viewBox="0 0 360 320" class="h-full w-full select-none" id="g1-wireframe-svg">
-              <defs>
-                <radialGradient id="floorGlow" cx="50%" cy="82%" r="45%">
-                  <stop offset="0%" stop-color="#3ee6c4" stop-opacity="0.24"></stop>
-                  <stop offset="100%" stop-color="#0a0b0d" stop-opacity="0"></stop>
-                </radialGradient>
-              </defs>
-              <rect width="360" height="320" fill="url(#floorGlow)"></rect>
-              <ellipse cx="180" cy="272" rx="115" ry="22" stroke="#1f8f7a" stroke-opacity="0.45" stroke-dasharray="4 4" fill="none"></ellipse>
-              <ellipse cx="180" cy="272" rx="68" ry="12" stroke="#3ee6c4" stroke-opacity="0.55" fill="none"></ellipse>
+    <!-- 右侧：唯一的视觉焦点——宇树 G1 仿真舞台（净空、无杂乱浮窗） -->
+    <div class="lg:col-span-6">
+      <div id="mujoco-g1-stage" class="overflow-hidden rounded-xl border border-ink-700 bg-ink-900">
+        <div class="flex items-center justify-between border-b border-ink-700/80 px-4 py-2.5 text-xs">
+          <span class="font-medium text-fg">宇树 G1 物理仿真舞台</span>
+          <span class="text-muted">二期接入 MuJoCo 实时交互</span>
+        </div>
 
-              <!-- LiDAR 扫描扇区 (Livox Mid-360) -->
-              <g id="g1-lidar-cone" opacity="0.55">
-                <path d="M180 62 L95 22 A110 110 0 0 1 265 22 Z" fill="#3ee6c4" fill-opacity="0.09" stroke="#3ee6c4" stroke-opacity="0.3" stroke-dasharray="3 3"></path>
-              </g>
+        <div class="stage-grid relative grid h-80 place-items-center bg-ink-950/60">
+          <svg viewBox="0 0 360 310" class="h-full w-full select-none" aria-label="宇树 G1 运动学骨架示意">
+            <defs>
+              <radialGradient id="floorGlow" cx="50%" cy="84%" r="42%">
+                <stop offset="0%" stop-color="#4cc3a6" stop-opacity="0.18"></stop>
+                <stop offset="100%" stop-color="#0e1013" stop-opacity="0"></stop>
+              </radialGradient>
+            </defs>
+            <rect width="360" height="310" fill="url(#floorGlow)"></rect>
+            <ellipse cx="180" cy="268" rx="100" ry="18" stroke="#323a45" stroke-dasharray="3 4" fill="none"></ellipse>
+            <ellipse cx="180" cy="268" rx="56" ry="10" stroke="#4cc3a6" stroke-opacity="0.45" fill="none"></ellipse>
 
-              <!-- G1 简化运动学连杆与关节树 -->
-              <g id="g1-skeleton" stroke="#3ee6c4" stroke-width="2.5" stroke-linecap="round" fill="none">
-                <!-- 头部 + D435i / Mid-360 -->
-                <rect x="166" y="54" width="28" height="24" rx="7" fill="#111317" stroke="#3ee6c4"></rect>
-                <line x1="173" y1="65" x2="187" y2="65" stroke="#3ee6c4" stroke-width="3"></line>
-                <!-- 躯干 Torso -->
-                <path d="M156 88 H204 L196 154 H164 Z" fill="#111317" stroke="#3ee6c4"></path>
-                <!-- 骨盆 Pelvis -->
-                <rect x="162" y="158" width="36" height="16" rx="5" fill="#111317"></rect>
-                <!-- 左臂 & 右臂 -->
-                <path id="g1-arm-l" d="M156 94 L132 132 L122 170"></path>
-                <path id="g1-arm-r" d="M204 94 L228 132 L238 170"></path>
-                <!-- 左腿 & 右腿 -->
-                <path id="g1-leg-l" d="M170 174 L162 222 L160 266 L146 270"></path>
-                <path id="g1-leg-r" d="M190 174 L198 222 L200 266 L214 270"></path>
-              </g>
+            <g id="g1-lidar-cone" opacity="0.45">
+              <path
+                d="M180 58 L104 20 A105 105 0 0 1 256 20 Z"
+                fill="#4cc3a6"
+                fill-opacity="0.08"
+                stroke="#4cc3a6"
+                stroke-opacity="0.28"
+                stroke-dasharray="3 3"></path>
+            </g>
 
-              <!-- 关键关节节点 -->
-              <g fill="#0a0b0d" stroke="#3ee6c4" stroke-width="2">
-                <circle cx="180" cy="83" r="3.5"></circle>
-                <circle cx="156" cy="94" r="4"></circle>
-                <circle cx="204" cy="94" r="4"></circle>
-                <circle cx="132" cy="132" r="3.5"></circle>
-                <circle cx="228" cy="132" r="3.5"></circle>
-                <circle cx="170" cy="174" r="4"></circle>
-                <circle cx="190" cy="174" r="4"></circle>
-                <circle cx="162" cy="222" r="4"></circle>
-                <circle cx="198" cy="222" r="4"></circle>
-              </g>
+            <g stroke="#4cc3a6" stroke-width="2.2" stroke-linecap="round" fill="none">
+              <rect x="167" y="50" width="26" height="22" rx="6" fill="#15191e" stroke="#4cc3a6"></rect>
+              <line x1="174" y1="61" x2="186" y2="61" stroke="#4cc3a6" stroke-width="2.6"></line>
+              <path d="M158 84 H202 L195 148 H165 Z" fill="#15191e" stroke="#4cc3a6"></path>
+              <rect x="163" y="152" width="34" height="15" rx="4" fill="#15191e"></rect>
+              <path d="M158 90 L135 128 L125 164"></path>
+              <path id="g1-arm-r" d="M202 90 L225 128 L235 164"></path>
+              <path d="M170 167 L163 216 L161 262 L148 266"></path>
+              <path d="M190 167 L197 216 L199 262 L212 266"></path>
+            </g>
 
-              <!-- 传感器标注 -->
-              <g font-family="JetBrains Mono, monospace" font-size="9.5" fill="#8a9099">
-                <text x="54" y="58">Livox Mid-360</text>
-                <text x="54" y="71">RealSense D435i</text>
-                <text x="54" y="172">Inspire 灵巧手</text>
-                <text x="218" y="226">23~43 DoF 关节</text>
-              </g>
-            </svg>
+            <g fill="#0e1013" stroke="#4cc3a6" stroke-width="1.8">
+              <circle cx="180" cy="78" r="3"></circle>
+              <circle cx="158" cy="90" r="3.5"></circle>
+              <circle cx="202" cy="90" r="3.5"></circle>
+              <circle cx="135" cy="128" r="3"></circle>
+              <circle id="g1-elbow-r" cx="225" cy="128" r="3"></circle>
+              <circle cx="170" cy="167" r="3.5"></circle>
+              <circle cx="190" cy="167" r="3.5"></circle>
+              <circle cx="163" cy="216" r="3.5"></circle>
+              <circle cx="197" cy="216" r="3.5"></circle>
+            </g>
+          </svg>
 
-            <!-- 左上遥测浮层 -->
-            <div class="pointer-events-none absolute left-3 top-3 space-y-1 rounded-lg bg-ink-950/80 px-2.5 py-2 font-mono text-[11px] text-muted ring-1 ring-ink-700">
-              <div>ODOM: <span class="text-accent">FAST-LIO 3D</span></div>
-              <div>FRAME: <span class="text-fg">odom → base_link</span></div>
-              <div>PHYSICS: <span id="g1-pose-label" class="text-accent">STAND_READY</span></div>
-            </div>
-
-            <!-- 右下姿态预览切换按钮 -->
-            <div class="absolute bottom-3 right-3 flex gap-1.5">
-              <button
-                type="button"
-                data-pose="stand"
-                class="g1-pose-btn rounded-md border border-accent/50 bg-accent/15 px-2.5 py-1 font-mono text-[11px] text-accent"
-              >
-                站立态
-              </button>
-              <button
-                type="button"
-                data-pose="wave"
-                class="g1-pose-btn rounded-md border border-ink-600 bg-ink-900/90 px-2.5 py-1 font-mono text-[11px] text-muted hover:text-fg"
-              >
-                挥手演示
-              </button>
-              <button
-                type="button"
-                data-pose="lidar"
-                class="g1-pose-btn rounded-md border border-ink-600 bg-ink-900/90 px-2.5 py-1 font-mono text-[11px] text-muted hover:text-fg"
-              >
-                雷达开关
-              </button>
-            </div>
-          </div>
-
-          <!-- 底部二期能力预告 -->
-          <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted">
-            <span>二期交互：鼠标拖拽施力 · 360° 轨道相机 · 实时关节力矩物理求解</span>
-            <a href="/projects/humanoid-g1-slam" class="text-accent hover:underline">查看 G1 真机研发经历 →</a>
+          <div class="absolute bottom-3 right-3 flex gap-1.5">
+            <button
+              type="button"
+              data-pose="stand"
+              class="g1-pose-btn rounded border border-accent/60 bg-accent/15 px-2.5 py-1 text-xs text-accent"
+            >
+              站立
+            </button>
+            <button
+              type="button"
+              data-pose="wave"
+              class="g1-pose-btn rounded border border-ink-600 bg-ink-900/90 px-2.5 py-1 text-xs text-muted hover:text-fg"
+            >
+              挥手
+            </button>
+            <button
+              type="button"
+              data-pose="lidar"
+              class="g1-pose-btn rounded border border-accent/60 bg-accent/15 px-2.5 py-1 text-xs text-accent"
+            >
+              雷达视场
+            </button>
           </div>
         </div>
       </div>
     </div>
   </div>
-
-  <!-- 底部向下滚动提示 -->
-  <div class="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pb-6 font-mono text-xs text-muted">
-    <span>SCROLL TO EXPLORE ARCHITECTURE & PROJECTS</span>
-    <a href="#pillars" class="hover:text-accent">↓ 三大能力支柱</a>
-  </div>
 </section>
 
 <script>
   const armR = document.getElementById('g1-arm-r');
+  const elbowR = document.getElementById('g1-elbow-r');
   const cone = document.getElementById('g1-lidar-cone');
-  const label = document.getElementById('g1-pose-label');
   const btns = document.querySelectorAll<HTMLButtonElement>('.g1-pose-btn');
   let lidarOn = true;
 
@@ -192,14 +128,18 @@ import { profile } from '../data/profile';
       const pose = btn.dataset.pose;
       if (pose === 'lidar') {
         lidarOn = !lidarOn;
-        if (cone) cone.setAttribute('opacity', lidarOn ? '0.55' : '0.08');
-        btn.classList.toggle('border-accent/50', !lidarOn);
+        if (cone) cone.setAttribute('opacity', lidarOn ? '0.45' : '0.06');
+        btn.classList.toggle('border-accent/60', lidarOn);
+        btn.classList.toggle('bg-accent/15', lidarOn);
+        btn.classList.toggle('text-accent', lidarOn);
+        btn.classList.toggle('border-ink-600', !lidarOn);
+        btn.classList.toggle('text-muted', !lidarOn);
         return;
       }
       btns.forEach((b) => {
         if (b.dataset.pose !== 'lidar') {
           const active = b === btn;
-          b.classList.toggle('border-accent/50', active);
+          b.classList.toggle('border-accent/60', active);
           b.classList.toggle('bg-accent/15', active);
           b.classList.toggle('text-accent', active);
           b.classList.toggle('border-ink-600', !active);
@@ -207,11 +147,13 @@ import { profile } from '../data/profile';
         }
       });
       if (pose === 'wave') {
-        armR?.setAttribute('d', 'M204 94 L236 74 L248 42');
-        if (label) label.textContent = 'WAVE_GREETING';
+        armR?.setAttribute('d', 'M202 90 L232 72 L244 42');
+        elbowR?.setAttribute('cx', '232');
+        elbowR?.setAttribute('cy', '72');
       } else {
-        armR?.setAttribute('d', 'M204 94 L228 132 L238 170');
-        if (label) label.textContent = 'STAND_READY';
+        armR?.setAttribute('d', 'M202 90 L225 128 L235 164');
+        elbowR?.setAttribute('cx', '225');
+        elbowR?.setAttribute('cy', '128');
       }
     });
   });

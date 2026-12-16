@@ -8,38 +8,30 @@ const notes = (await getCollection('notes', ({ data }) => !data.draft)).sort((a,
 ---
 
 <BaseLayout title="实战笔记">
-  <section class="mx-auto max-w-4xl px-5 py-14">
-    <div class="font-mono text-xs uppercase tracking-widest text-accent">ENGINEERING NOTES</div>
-    <h1 class="mt-2 text-3xl font-bold text-fg sm:text-4xl">实战排障与架构笔记</h1>
-    <p class="mt-3 text-base text-muted">
-      从日常知识库精选并脱敏的真机联调、网络网关与异构集成实战手册。点击进入纸质浅色长文阅读模式。
-    </p>
+  <section class="mx-auto max-w-4xl px-6 py-14 md:py-18">
+    <header class="max-w-2xl">
+      <h1 class="text-2xl font-bold text-fg sm:text-3xl">实战笔记</h1>
+      <p class="mt-2.5 text-sm leading-relaxed text-muted">
+        日常真机联调、网络网关部署与异构硬件对接的排障记录（已脱敏）。
+      </p>
+    </header>
 
-    <div class="mt-10 space-y-4">
+    <div class="mt-8 divide-y divide-ink-700/80 border-y border-ink-700/80">
       {
         notes.map((note) => (
-          <a
-            href={`/notes/${note.id}`}
-            class="group block rounded-2xl border border-ink-700 bg-ink-900 p-6 transition hover:border-accent/40"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted">
-              <span>{note.data.date}</span>
-              <div class="flex gap-1.5">
-                {note.data.tags.map((t) => (
-                  <span class="rounded bg-ink-800 px-2 py-0.5 text-[11px]">{t}</span>
-                ))}
+          <a href={`/notes/${note.id}`} class="group block py-6 transition-colors hover:bg-ink-900/40 sm:px-3">
+            <div class="grid gap-2 sm:grid-cols-12 sm:items-baseline">
+              <div class="font-mono text-xs text-muted sm:col-span-3">{note.data.date}</div>
+              <div class="sm:col-span-9">
+                <h2 class="text-base font-semibold text-fg transition-colors group-hover:text-accent">
+                  {note.data.title}
+                </h2>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted">{note.data.summary}</p>
               </div>
             </div>
-            <h2 class="mt-2 text-xl font-semibold text-fg group-hover:text-accent">{note.data.title}</h2>
-            <p class="mt-2 text-sm leading-relaxed text-muted">{note.data.summary}</p>
           </a>
         ))
       }
-
-      <div class="rounded-2xl border border-dashed border-warn/40 bg-ink-900/40 p-6 text-sm text-muted">
-        <span class="todo">【待补充 · 工作电脑技术笔记】</span>
-        <span class="ml-2">后续可将工作电脑中的选型对比表、仿真调参笔记或部署速查脱敏后放入 <code class="font-mono text-xs text-fg">src/content/notes/</code>。</span>
-      </div>
     </div>
   </section>
 </BaseLayout>

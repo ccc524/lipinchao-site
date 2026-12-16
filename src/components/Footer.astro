@@ -1,38 +1,25 @@
 ---
-import { profile, TODO, nav } from '../data/profile';
+import { profile, TODO } from '../data/profile';
 interface Props {
   paper?: boolean;
 }
 const { paper = false } = Astro.props;
 const c = profile.contact;
-const links = [
-  { label: '邮箱', value: c.email, href: c.email && c.email !== TODO ? `mailto:${c.email}` : '' },
-  { label: 'GitHub', value: c.github, href: c.github && c.github !== TODO ? c.github : '' },
-  { label: '微信', value: c.wechat, href: '' },
-];
+const hasEmail = c.email && c.email !== TODO;
+const hasGithub = c.github && c.github !== TODO;
 ---
 
-<footer class:list={['border-t', paper ? 'border-zinc-200 bg-paper text-zinc-500' : 'border-ink-700 bg-ink-950 text-muted']}>
-  <div class="mx-auto grid max-w-6xl gap-8 px-5 py-10 text-sm md:grid-cols-3">
+<footer class:list={['border-t', paper ? 'border-zinc-200 bg-paper text-zinc-500' : 'border-ink-700/80 bg-ink-950 text-muted']}>
+  <div class="mx-auto flex max-w-5xl flex-col justify-between gap-3 px-6 py-8 text-xs sm:flex-row sm:items-center">
     <div>
-      <div class:list={['font-semibold', paper ? 'text-zinc-900' : 'text-fg']}>{profile.name}</div>
-      <p class="mt-1">{profile.title} · {profile.tagline}</p>
+      <span class:list={['font-medium', paper ? 'text-zinc-800' : 'text-fg']}>{profile.name}</span>
+      <span class="mx-2 text-ink-600">/</span>
+      <span>{profile.title}</span>
     </div>
-    <div class="flex flex-wrap gap-x-5 gap-y-2">
-      {nav.map((n) => <a href={n.href} class="hover:text-accent">{n.label}</a>)}
+    <div class="flex flex-wrap items-center gap-5">
+      {hasEmail && <a href={`mailto:${c.email}`} class="hover:text-fg">{c.email}</a>}
+      {hasGithub && <a href={c.github} class="hover:text-fg">GitHub</a>}
+      <a href="/about" class="hover:text-fg">联系方式与简历</a>
     </div>
-    <ul class="space-y-1.5">
-      {
-        links.map((l) => (
-          <li class="flex gap-2">
-            <span class="w-14 shrink-0">{l.label}</span>
-            {l.value === TODO ? <span class="todo">{TODO}</span> : l.href ? <a href={l.href} class="hover:text-accent">{l.value}</a> : <span>{l.value}</span>}
-          </li>
-        ))
-      }
-    </ul>
-  </div>
-  <div class:list={['border-t py-4 text-center text-xs', paper ? 'border-zinc-200' : 'border-ink-700']}>
-    © {new Date().getFullYear()} {profile.name} · 基于 Astro 构建
   </div>
 </footer>
