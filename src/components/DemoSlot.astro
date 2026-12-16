@@ -19,7 +19,7 @@ const { demoKey, name, desc, stage } = Astro.props;
     <MultiRobotAdapterDemo client:only="react" />
   ) : demoKey === 'g1-mujoco' ? (
     <div class="not-prose my-10">
-      <G1MujocoViewer client:only="react" enableWheelZoom={true} heightClass="h-[460px]" />
+      <G1MujocoViewer client:only="react" variant="workbench" enableWheelZoom={true} heightClass="h-[460px]" />
     </div>
   ) : (
     <section class="not-prose my-10 overflow-hidden rounded-xl border border-ink-700 bg-ink-900">

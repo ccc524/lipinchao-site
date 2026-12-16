@@ -1,88 +1,258 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { loadG1RuntimeAndAssets } from '../../lib/mujoco/runtime';
+import { G1HybridController } from '../../lib/mujoco/policy';
+import {
+  buildSceneXml,
+  getTerrainBoxes,
+  TERRAIN_LABELS,
+  type TerrainType,
+} from '../../lib/mujoco/terrain';
 
-type SimMode = 'stand' | 'wave' | 'squat' | 'ragdoll';
+type CameraMode = 'follow' | 'free' | 'fpv';
 
 interface Props {
-  /** 是否允许滚轮缩放（首页默认关闭以免打断面试官上下滚动页面，项目详页开启） */
+  /** hero: 首页极简舞台；workbench: 详页完整 Sim-to-Real 动力学实验台 */
+  variant?: 'hero' | 'workbench';
   enableWheelZoom?: boolean;
   heightClass?: string;
 }
 
-let cachedMujocoPromise: Promise<any> | null = null;
-let cachedPackPromise: Promise<Uint8Array> | null = null;
-
-async function loadMujocoRuntime() {
-  if (!cachedMujocoPromise) {
-    const nativeImport = new Function('u', 'return import(u)') as (url: string) => Promise<any>;
-    const fullUrl = new URL('/vendor/mujoco_wasm.js', window.location.origin).href;
-    cachedMujocoPromise = nativeImport(fullUrl).then((m) => m.default());
-  }
-  return cachedMujocoPromise;
-}
-
-async function loadModelPack(): Promise<Uint8Array> {
-  if (!cachedPackPromise) {
-    cachedPackPromise = (async () => {
-      const resp = await fetch('/models/unitree_g1/g1_model.pack');
-      if (!resp.ok) throw new Error(`模型资源加载失败 (${resp.status})`);
-      const buf = await resp.arrayBuffer();
-      const head = new Uint8Array(buf, 0, 2);
-      if (head[0] === 0x1f && head[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-        const ds = new DecompressionStream('gzip');
-        const decompressed = await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
-        return new Uint8Array(decompressed);
-      }
-      return new Uint8Array(buf);
-    })();
-  }
-  return cachedPackPromise;
-}
+const RIGHT_UPPER_ARM = new Set(['right_shoulder_roll_link', 'right_shoulder_yaw_link']);
+const RIGHT_FOREARM = new Set(['right_elbow_link', 'right_wrist_roll_rubber_hand']);
+const LEFT_UPPER_ARM = new Set(['left_shoulder_roll_link', 'left_shoulder_yaw_link']);
+const LEFT_FOREARM = new Set(['left_elbow_link', 'left_wrist_roll_rubber_hand']);
 
 export default function G1MujocoViewer({
+  variant = 'hero',
   enableWheelZoom = false,
-  heightClass = 'h-[390px] sm:h-[430px]',
+  heightClass = 'h-[400px] sm:h-[440px]',
 }: Props) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const [inView, setInView] = useState(variant === 'hero');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [loadPct, setLoadPct] = useState(0);
+  const [loadStage, setLoadStage] = useState('准备加载物理引擎...');
   const [errorMsg, setErrorMsg] = useState('');
-  const [mode, setMode] = useState<SimMode>('stand');
-  const [simInfo, setSimInfo] = useState({ hz: 500, pelvisZ: '0.79', pushTip: '' });
 
-  const modeRef = useRef<SimMode>('stand');
-  const pushQueueRef = useRef<{ bodyId: number; fx: number; fy: number; fz: number; until: number } | null>(null);
+  // 动作与实验台 UI 状态
+  const [waving, setWaving] = useState(false);
+  const [squatting, setSquatting] = useState(false);
+  const [ragdoll, setRagdoll] = useState(false);
+  const [terrain, setTerrain] = useState<TerrainType>('flat');
+  const [latencyOn, setLatencyOn] = useState(false);
+  const [weakTorqueOn, setWeakTorqueOn] = useState(false);
+  const [showGrf, setShowGrf] = useState(false);
+  const [slowMo, setSlowMo] = useState(false);
+  const [camMode, setCamMode] = useState<CameraMode>('follow');
+  const [activePad, setActivePad] = useState<string>('');
+
+  const [telemetry, setTelemetry] = useState({
+    stateLabel: '平衡待命',
+    speed: '0.00',
+    pelvisZ: '0.78',
+    grfN: 315,
+    tip: '',
+  });
+
+  // 供 60fps 渲染循环无锁读取的 Refs
+  const keysRef = useRef<Set<string>>(new Set());
+  const padCmdRef = useRef<{ vx: number; vy: number; wz: number }>({ vx: 0, vy: 0, wz: 0 });
+  const autoWalkRef = useRef<{ vx: number; until: number } | null>(null);
+  const wavingRef = useRef(false);
+  const squatRef = useRef(false);
+  const ragdollRef = useRef(false);
+  const latencyRef = useRef(false);
+  const weakTorqueRef = useRef(false);
+  const showGrfRef = useRef(false);
+  const slowMoRef = useRef(false);
+  const camModeRef = useRef<CameraMode>('follow');
+  const hoveredRef = useRef(false);
+
+  const pushReqRef = useRef<{ bodyId: number; fx: number; fy: number; fz: number; until: number } | null>(null);
+  const throwReqRef = useRef(false);
   const resetReqRef = useRef(false);
+  const terrainReqRef = useRef<TerrainType | null>(null);
 
-  const handleMode = (next: SimMode) => {
-    if (modeRef.current === 'ragdoll' && next !== 'ragdoll') {
+  // 视口懒加载监听
+  useEffect(() => {
+    if (inView) return;
+    const el = wrapperRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '240px' },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [inView]);
+
+  // 键盘 WASD / 方向键监听（不劫持输入框；仅悬停舞台时拦截方向键滚动）
+  useEffect(() => {
+    const isTyping = () => {
+      const tag = document.activeElement?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement)?.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTyping()) return;
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        if (!hoveredRef.current) return;
+        e.preventDefault();
+      }
+      if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        keysRef.current.add(k);
+        autoWalkRef.current = null;
+        if (ragdollRef.current) {
+          ragdollRef.current = false;
+          setRagdoll(false);
+          resetReqRef.current = true;
+        }
+        if (squatRef.current) {
+          squatRef.current = false;
+          setSquatting(false);
+        }
+      } else if (k === 'r' && hoveredRef.current) {
+        triggerReset();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      padCmdRef.current = { vx: 0, vy: 0, wz: 0 };
+      setActivePad('');
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  const setPadHold = (name: string, vx: number, vy: number, wz: number) => {
+    autoWalkRef.current = null;
+    if (ragdollRef.current) {
+      ragdollRef.current = false;
+      setRagdoll(false);
       resetReqRef.current = true;
     }
-    modeRef.current = next;
-    setMode(next);
+    if (squatRef.current && (vx !== 0 || wz !== 0)) {
+      squatRef.current = false;
+      setSquatting(false);
+    }
+    padCmdRef.current = { vx, vy, wz };
+    setActivePad(name);
   };
 
-  const triggerTorsoPush = () => {
-    const angle = (Math.random() - 0.5) * 1.2;
-    const mag = 38;
-    pushQueueRef.current = {
-      bodyId: -1, // -1 表示默认推躯干 torso_link
-      fx: -Math.cos(angle) * mag,
-      fy: Math.sin(angle) * mag,
-      fz: 4,
-      until: performance.now() + 130,
+  const toggleWave = () => {
+    const next = !wavingRef.current;
+    wavingRef.current = next;
+    setWaving(next);
+  };
+
+  const toggleSquat = () => {
+    if (ragdollRef.current) {
+      ragdollRef.current = false;
+      setRagdoll(false);
+      resetReqRef.current = true;
+    }
+    autoWalkRef.current = null;
+    const next = !squatRef.current;
+    squatRef.current = next;
+    setSquatting(next);
+  };
+
+  const toggleRagdoll = () => {
+    const next = !ragdollRef.current;
+    ragdollRef.current = next;
+    setRagdoll(next);
+    if (!next) {
+      resetReqRef.current = true;
+    }
+  };
+
+  const triggerStepDemo = () => {
+    if (ragdollRef.current) {
+      ragdollRef.current = false;
+      setRagdoll(false);
+      resetReqRef.current = true;
+    }
+    squatRef.current = false;
+    setSquatting(false);
+    // 点击“迈步演示”让 G1 自主向前闭环行走 3.2 秒后自动收步停稳，方便未按键盘的面试官一键看效果
+    autoWalkRef.current = { vx: 0.58, until: performance.now() + 3200 };
+    setTelemetry((prev) => ({ ...prev, tip: '正在执行 50Hz LSTM 强化学习闭环行走（也可随时按 WASD 接管）' }));
+  };
+
+  const triggerPush = () => {
+    const angle = (Math.random() - 0.5) * 1.1;
+    const force = 52;
+    pushReqRef.current = {
+      bodyId: 1,
+      fx: -Math.cos(angle) * force,
+      fy: Math.sin(angle) * force,
+      fz: 6,
+      until: performance.now() + 140,
     };
-    setSimInfo((prev) => ({ ...prev, pushTip: '已向躯干施加 38N 水平脉冲扰动' }));
+    setTelemetry((prev) => ({ ...prev, tip: '已施加 52N 躯干冲击，唤醒闭环迈步抗推恢复' }));
+  };
+
+  const triggerThrowBox = () => {
+    throwReqRef.current = true;
+    setTelemetry((prev) => ({ ...prev, tip: '已投掷 2.5kg 刚体物块撞击躯干' }));
   };
 
   const triggerReset = () => {
-    modeRef.current = 'stand';
-    setMode('stand');
+    ragdollRef.current = false;
+    setRagdoll(false);
+    squatRef.current = false;
+    setSquatting(false);
+    autoWalkRef.current = null;
     resetReqRef.current = true;
-    setSimInfo((prev) => ({ ...prev, pushTip: '已复位至平衡站立关键帧' }));
+    setTelemetry((prev) => ({ ...prev, tip: '已复位至初始平衡站立状态' }));
+  };
+
+  const switchTerrain = (next: TerrainType) => {
+    setTerrain(next);
+    ragdollRef.current = false;
+    setRagdoll(false);
+    squatRef.current = false;
+    setSquatting(false);
+    terrainReqRef.current = next;
+    if (next === 'course') {
+      autoWalkRef.current = { vx: 0.58, until: performance.now() + 8500 };
+      setTelemetry((prev) => ({ ...prev, tip: '已切换缓坡与三级 3cm 盲踩台阶，自动演示闭环越障（可按 WASD 自由操控）' }));
+    } else if (next === 'wet') {
+      autoWalkRef.current = { vx: 0.52, until: performance.now() + 4200 };
+      setTelemetry((prev) => ({ ...prev, tip: '已切换 μ=0.22 低摩擦湿滑地面，观察脚底打滑时的步态自救' }));
+    } else {
+      autoWalkRef.current = null;
+      setTelemetry((prev) => ({ ...prev, tip: '已切换至标准高附着平地 (μ=0.85)' }));
+    }
   };
 
   useEffect(() => {
+    if (!inView) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -91,55 +261,51 @@ export default function G1MujocoViewer({
     let renderer: THREE.WebGLRenderer | null = null;
     let controls: OrbitControls | null = null;
     let resizeObs: ResizeObserver | null = null;
-    let mjInstance: any = null;
-    let mjModel: any = null;
-    let mjData: any = null;
-    const mountDir = `/g1_${Math.random().toString(36).slice(2, 8)}`;
+    let mj: any = null;
+    let model: any = null;
+    let data: any = null;
+    let forceBuf: any = null;
+    const mountDir = `/g1w_${Math.random().toString(36).slice(2, 8)}`;
+
+    setStatus('loading');
 
     (async () => {
       try {
-        const [mj, packBytes] = await Promise.all([loadMujocoRuntime(), loadModelPack()]);
+        const assets = await loadG1RuntimeAndAssets((pct, stg) => {
+          if (!disposed) {
+            setLoadPct(pct);
+            setLoadStage(stg);
+          }
+        });
         if (disposed) return;
-        mjInstance = mj;
 
-        // 解包虚拟文件系统
-        const view = new DataView(packBytes.buffer, packBytes.byteOffset, packBytes.byteLength);
-        const headerLen = view.getUint32(0, true);
-        const headerJson = new TextDecoder().decode(packBytes.subarray(4, 4 + headerLen));
-        const entries: Array<{ path: string; offset: number; length: number }> = JSON.parse(headerJson);
-        const dataStart = 4 + headerLen;
-
+        mj = assets.mj;
         mj.FS.mkdir(mountDir);
         mj.FS.mount(mj.MEMFS, { root: '.' }, mountDir);
-        mj.FS.mkdir(`${mountDir}/assets`);
-        for (const entry of entries) {
-          const slice = packBytes.subarray(dataStart + entry.offset, dataStart + entry.offset + entry.length);
-          mj.FS.writeFile(`${mountDir}/${entry.path}`, slice);
+        mj.FS.mkdir(`${mountDir}/meshes`);
+        for (const entry of assets.entries) {
+          mj.FS.writeFile(`${mountDir}/${entry.path}`, entry.data);
         }
 
-        mjModel = mj.MjModel.loadFromXML(`${mountDir}/scene.xml`);
-        mjData = new mj.MjData(mjModel);
-        mj.mj_resetDataKeyframe(mjModel, mjData, 0);
-        mj.mj_forward(mjModel, mjData);
+        const controller = new G1HybridController(assets.policyWeights);
+        forceBuf = new mj.DoubleBuffer(6);
 
-        const torsoBodyId = mj.mj_name2id(mjModel, mj.mjtObj.mjOBJ_BODY.value, 'torso_link');
-        const baseCtrl = Float64Array.from(mjData.ctrl);
-
-        // 初始化 Three.js 场景（采用与 ROS / MuJoCo 一致的 Z 轴向上右手系）
+        // 初始化 Three.js Z-up 右手系场景
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x0f1216);
+        scene.fog = new THREE.FogExp2(0x0f1216, 0.085);
 
-        const width = container.clientWidth || 520;
-        const height = container.clientHeight || 400;
-        const camera = new THREE.PerspectiveCamera(36, width / height, 0.05, 30);
+        const width = container.clientWidth || 560;
+        const height = container.clientHeight || 420;
+        const camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 45);
         camera.up.set(0, 0, 1);
-        camera.position.set(1.78, -1.28, 1.02);
+        camera.position.set(1.85, -1.45, 1.08);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.setSize(width, height);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.1;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -150,107 +316,296 @@ export default function G1MujocoViewer({
         controls.target.set(0, 0, 0.68);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
-        controls.enablePan = false;
+        controls.enablePan = variant === 'workbench';
         controls.enableZoom = enableWheelZoom;
-        controls.minDistance = 1.1;
-        controls.maxDistance = 3.8;
-        controls.maxPolarAngle = Math.PI * 0.52;
+        controls.minDistance = 0.95;
+        controls.maxDistance = 6.5;
+        controls.maxPolarAngle = Math.PI * 0.51;
         controls.update();
 
-        // 灯光：克制的三点工业摄影棚布光
-        const hemi = new THREE.HemisphereLight(0xdbe6f0, 0x1b2028, 0.85);
-        hemi.position.set(0, 0, 3);
+        // 工业三点灯光
+        const hemi = new THREE.HemisphereLight(0xdce7f2, 0x1a2028, 0.9);
+        hemi.position.set(0, 0, 4);
         scene.add(hemi);
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
-        keyLight.position.set(2.2, -1.8, 3.2);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+        keyLight.position.set(2.8, -2.2, 3.8);
         keyLight.castShadow = true;
         keyLight.shadow.mapSize.set(1024, 1024);
         keyLight.shadow.camera.near = 0.5;
-        keyLight.shadow.camera.far = 8;
+        keyLight.shadow.camera.far = 14;
+        keyLight.shadow.camera.left = -4.5;
+        keyLight.shadow.camera.right = 4.5;
+        keyLight.shadow.camera.top = 4.5;
+        keyLight.shadow.camera.bottom = -4.5;
         keyLight.shadow.bias = -0.0005;
         scene.add(keyLight);
 
         const rimLight = new THREE.DirectionalLight(0x4cc3a6, 0.65);
-        rimLight.position.set(-2.0, 1.8, 1.6);
+        rimLight.position.set(-2.4, 2.0, 1.8);
         scene.add(rimLight);
 
-        // 地面接触阴影圆盘与极坐标刻度环
-        const shadowPlane = new THREE.Mesh(
-          new THREE.CircleGeometry(2.2, 48),
-          new THREE.MeshStandardMaterial({ color: 0x12161b, roughness: 0.92, metalness: 0.05 }),
+        // 地面与无限延伸感坐标网格
+        const floorMat = new THREE.MeshStandardMaterial({
+          color: 0x12161c,
+          roughness: 0.9,
+          metalness: 0.06,
+        });
+        const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), floorMat);
+        floorMesh.receiveShadow = true;
+        scene.add(floorMesh);
+
+        const grid = new THREE.GridHelper(24, 48, 0x26313c, 0x1a2129);
+        grid.rotation.x = Math.PI / 2;
+        grid.position.z = 0.001;
+        scene.add(grid);
+
+        // 动态地形几何容器 + 2.5kg 投掷物块 + GRF 接触力矢量箭头池
+        const terrainGroup = new THREE.Group();
+        scene.add(terrainGroup);
+
+        const throwBoxMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.21, 0.21, 0.21),
+          new THREE.MeshStandardMaterial({ color: 0xd9825b, roughness: 0.45, metalness: 0.2 }),
         );
-        shadowPlane.receiveShadow = true;
-        scene.add(shadowPlane);
+        throwBoxMesh.castShadow = true;
+        throwBoxMesh.receiveShadow = true;
+        throwBoxMesh.matrixAutoUpdate = false;
+        scene.add(throwBoxMesh);
 
-        const gridHelper = new THREE.PolarGridHelper(1.35, 12, 5, 64, 0x26303a, 0x1b222a);
-        gridHelper.rotation.x = Math.PI / 2;
-        gridHelper.position.z = 0.001;
-        scene.add(gridHelper);
-
-        // 构建 35 个 STL 刚体网格（按 meshId 复用 BufferGeometry）
-        const geometries = new Map<number, THREE.BufferGeometry>();
-        for (let mid = 0; mid < mjModel.nmesh; mid++) {
-          const va = mjModel.mesh_vertadr[mid];
-          const vn = mjModel.mesh_vertnum[mid];
-          const fa = mjModel.mesh_faceadr[mid];
-          const fn = mjModel.mesh_facenum[mid];
-
-          const positions = new Float32Array(mjModel.mesh_vert.subarray(va * 3, (va + vn) * 3));
-          const indices = new Uint32Array(mjModel.mesh_face.subarray(fa * 3, (fa + fn) * 3));
-
-          const geom = new THREE.BufferGeometry();
-          geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-          geom.setIndex(new THREE.BufferAttribute(indices, 1));
-          geom.computeVertexNormals();
-          geometries.set(mid, geom);
+        const grfGroup = new THREE.Group();
+        scene.add(grfGroup);
+        const MAX_ARROWS = 12;
+        const grfArrows: THREE.ArrowHelper[] = [];
+        for (let i = 0; i < MAX_ARROWS; i++) {
+          const arrow = new THREE.ArrowHelper(
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(0, 0, 0),
+            0.3,
+            0x4cc3a6,
+            0.06,
+            0.035,
+          );
+          arrow.visible = false;
+          grfGroup.add(arrow);
+          grfArrows.push(arrow);
         }
 
-        const matBlack = new THREE.MeshStandardMaterial({
-          color: 0x232830,
-          roughness: 0.46,
-          metalness: 0.28,
-        });
-        const matMetal = new THREE.MeshStandardMaterial({
-          color: 0xb5bec9,
-          roughness: 0.34,
-          metalness: 0.64,
-        });
+        // 机器人渲染根容器与上下肢协调骨骼树
+        const robotRoot = new THREE.Group();
+        scene.add(robotRoot);
 
-        const visualGeoms: Array<{ geomId: number; bodyId: number; mesh: THREE.Mesh }> = [];
-        const pickTargets: THREE.Object3D[] = [];
+        const matDark = new THREE.MeshStandardMaterial({ color: 0x232830, roughness: 0.46, metalness: 0.28 });
+        const matSilver = new THREE.MeshStandardMaterial({ color: 0xb6bfc9, roughness: 0.34, metalness: 0.64 });
 
-        for (let g = 0; g < mjModel.ngeom; g++) {
-          // group 2 为 G1 视觉高精度网格
-          if (mjModel.geom_group[g] !== 2) continue;
-          const mid = mjModel.geom_dataid[g];
-          const bufGeom = geometries.get(mid);
-          if (!bufGeom) continue;
+        let directBodyGeoms: Array<{ geomId: number; bodyId: number; meshId: number; mesh: THREE.Mesh }> = [];
+        let pelvisBodyId = 1;
+        let pelvisGroup = new THREE.Group();
+        let rShoulderPivot = new THREE.Group();
+        let rElbowPivot = new THREE.Group();
+        let lShoulderPivot = new THREE.Group();
+        let lElbowPivot = new THREE.Group();
+        let pickTargets: THREE.Object3D[] = [];
+        let throwBoxGeomId = -1;
+        let throwBoxJntQposAdr = -1;
+        let throwBoxJntDofAdr = -1;
 
-          const matId = mjModel.geom_matid[g];
-          const material = matId === 0 ? matBlack : matMetal;
-          const mesh = new THREE.Mesh(bufGeom, material);
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          mesh.matrixAutoUpdate = false;
-          mesh.userData = { geomId: g, bodyId: mjModel.geom_bodyid[g] };
+        const R_SHOULDER_POS = new THREE.Vector3(0, -0.14055, 0.28896);
+        const R_ELBOW_POS = new THREE.Vector3(0.01577, -0.1468, 0.10524);
+        const L_SHOULDER_POS = new THREE.Vector3(0, 0.14055, 0.28896);
+        const L_ELBOW_POS = new THREE.Vector3(0.01577, 0.1468, 0.10524);
 
-          scene.add(mesh);
-          visualGeoms.push({ geomId: g, bodyId: mjModel.geom_bodyid[g], mesh });
-          pickTargets.push(mesh);
-        }
+        const compileTerrainWorld = (nextTerrain: TerrainType) => {
+          // 清理旧 C++ 句柄
+          if (data) {
+            data.delete();
+            data = null;
+          }
+          if (model) {
+            model.delete();
+            model = null;
+          }
 
-        // 点击机身任意连杆施加真实物理脉冲推力
+          mj.FS.writeFile(`${mountDir}/scene.xml`, buildSceneXml(nextTerrain));
+          model = mj.MjModel.mj_loadXML(`${mountDir}/scene.xml`);
+          data = new mj.MjData(model);
+          controller.resetState(mj, model, data);
+
+          // 更新地面湿滑材质反光表现
+          if (nextTerrain === 'wet') {
+            floorMat.color.setHex(0x131d27);
+            floorMat.roughness = 0.22;
+            floorMat.metalness = 0.38;
+          } else {
+            floorMat.color.setHex(0x12161c);
+            floorMat.roughness = 0.9;
+            floorMat.metalness = 0.06;
+          }
+
+          // 重建地形斜坡/盲踩台阶网格
+          terrainGroup.clear();
+          for (const b of getTerrainBoxes(nextTerrain)) {
+            const boxMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(b.halfSize[0] * 2, b.halfSize[1] * 2, b.halfSize[2] * 2),
+              new THREE.MeshStandardMaterial({
+                color: b.colorHex,
+                roughness: 0.65,
+                metalness: 0.2,
+              }),
+            );
+            boxMesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
+            if (b.pitchY) boxMesh.rotation.y = b.pitchY;
+            boxMesh.castShadow = true;
+            boxMesh.receiveShadow = true;
+            // 顶部边缘高亮细线便于看清每级 3cm 台阶边界
+            const edges = new THREE.LineSegments(
+              new THREE.EdgesGeometry(boxMesh.geometry),
+              new THREE.LineBasicMaterial({ color: 0x3b4a59 }),
+            );
+            boxMesh.add(edges);
+            terrainGroup.add(boxMesh);
+          }
+
+          // 定位骨盆与投掷物块 ID
+          pelvisBodyId = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY.value, 'pelvis');
+          throwBoxGeomId = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM.value, 'throw_box_geom');
+          const boxJntId = mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT.value, 'throw_box_jnt');
+          throwBoxJntQposAdr = boxJntId >= 0 ? model.jnt_qposadr[boxJntId] : -1;
+          throwBoxJntDofAdr = boxJntId >= 0 ? model.jnt_dofadr[boxJntId] : -1;
+
+          // 构建 meshId -> 最新 geomId 映射，保证任何地形重编译后视觉网格 100% 精确对齐
+          const visualGeomByMeshId = new Map<number, number>();
+          for (let g = 0; g < model.ngeom; g++) {
+            if (model.geom_group[g] === 1) {
+              visualGeomByMeshId.set(model.geom_dataid[g], g);
+            }
+          }
+
+          // 首次编译时提取 27 个 STL 网格并构建双臂运动学挂点树
+          if (robotRoot.children.length === 0) {
+            const geometries = new Map<number, THREE.BufferGeometry>();
+            for (let mid = 0; mid < model.nmesh; mid++) {
+              const va = model.mesh_vertadr[mid];
+              const vn = model.mesh_vertnum[mid];
+              const fa = model.mesh_faceadr[mid];
+              const fn = model.mesh_facenum[mid];
+              const posArr = new Float32Array(model.mesh_vert.subarray(va * 3, (va + vn) * 3));
+              const idxArr = new Uint32Array(model.mesh_face.subarray(fa * 3, (fa + fn) * 3));
+              const geom = new THREE.BufferGeometry();
+              geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+              geom.setIndex(new THREE.BufferAttribute(idxArr, 1));
+              geom.computeVertexNormals();
+              geometries.set(mid, geom);
+            }
+
+            pelvisGroup = new THREE.Group();
+            pelvisGroup.matrixAutoUpdate = false;
+            robotRoot.add(pelvisGroup);
+
+            rShoulderPivot = new THREE.Group();
+            rShoulderPivot.rotation.order = 'YXZ';
+            rShoulderPivot.position.copy(R_SHOULDER_POS);
+            pelvisGroup.add(rShoulderPivot);
+
+            rElbowPivot = new THREE.Group();
+            rElbowPivot.rotation.order = 'YXZ';
+            rElbowPivot.position.copy(R_ELBOW_POS.clone().sub(R_SHOULDER_POS));
+            rShoulderPivot.add(rElbowPivot);
+
+            lShoulderPivot = new THREE.Group();
+            lShoulderPivot.rotation.order = 'YXZ';
+            lShoulderPivot.position.copy(L_SHOULDER_POS);
+            pelvisGroup.add(lShoulderPivot);
+
+            lElbowPivot = new THREE.Group();
+            lElbowPivot.rotation.order = 'YXZ';
+            lElbowPivot.position.copy(L_ELBOW_POS.clone().sub(L_SHOULDER_POS));
+            lShoulderPivot.add(lElbowPivot);
+
+            const pmOff = pelvisBodyId * 9;
+            const ppOff = pelvisBodyId * 3;
+            const p0 = new THREE.Matrix4().set(
+              data.xmat[pmOff + 0], data.xmat[pmOff + 1], data.xmat[pmOff + 2], data.xpos[ppOff + 0],
+              data.xmat[pmOff + 3], data.xmat[pmOff + 4], data.xmat[pmOff + 5], data.xpos[ppOff + 1],
+              data.xmat[pmOff + 6], data.xmat[pmOff + 7], data.xmat[pmOff + 8], data.xpos[ppOff + 2],
+              0, 0, 0, 1,
+            );
+            const p0Inv = p0.clone().invert();
+
+            directBodyGeoms = [];
+            pickTargets = [];
+
+            for (let g = 0; g < model.ngeom; g++) {
+              if (model.geom_group[g] !== 1) continue;
+              const mid = model.geom_dataid[g];
+              const bufGeom = geometries.get(mid);
+              if (!bufGeom) continue;
+
+              const mname = mj.mj_id2name(model, mj.mjtObj.mjOBJ_MESH.value, mid) || '';
+              const r = model.geom_rgba[g * 4];
+              const mesh = new THREE.Mesh(bufGeom, r < 0.35 ? matDark : matSilver);
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+              mesh.userData = { geomId: g, bodyId: model.geom_bodyid[g], meshId: mid };
+              pickTargets.push(mesh);
+
+              const gWorld0 = new THREE.Matrix4().set(
+                data.geom_xmat[g * 9 + 0], data.geom_xmat[g * 9 + 1], data.geom_xmat[g * 9 + 2], data.geom_xpos[g * 3 + 0],
+                data.geom_xmat[g * 9 + 3], data.geom_xmat[g * 9 + 4], data.geom_xmat[g * 9 + 5], data.geom_xpos[g * 3 + 1],
+                data.geom_xmat[g * 9 + 6], data.geom_xmat[g * 9 + 7], data.geom_xmat[g * 9 + 8], data.geom_xpos[g * 3 + 2],
+                0, 0, 0, 1,
+              );
+              const pelvisLocal = p0Inv.clone().multiply(gWorld0);
+
+              const attachToPivot = (pivotOrigin: THREE.Vector3, parentGroup: THREE.Group) => {
+                const shift = new THREE.Matrix4().makeTranslation(-pivotOrigin.x, -pivotOrigin.y, -pivotOrigin.z);
+                const rel = shift.multiply(pelvisLocal);
+                mesh.matrixAutoUpdate = false;
+                mesh.matrix.copy(rel);
+                parentGroup.add(mesh);
+              };
+
+              if (RIGHT_UPPER_ARM.has(mname)) {
+                attachToPivot(R_SHOULDER_POS, rShoulderPivot);
+              } else if (RIGHT_FOREARM.has(mname)) {
+                attachToPivot(R_ELBOW_POS, rElbowPivot);
+              } else if (LEFT_UPPER_ARM.has(mname)) {
+                attachToPivot(L_SHOULDER_POS, lShoulderPivot);
+              } else if (LEFT_FOREARM.has(mname)) {
+                attachToPivot(L_ELBOW_POS, lElbowPivot);
+              } else {
+                mesh.matrixAutoUpdate = false;
+                robotRoot.add(mesh);
+                directBodyGeoms.push({ geomId: g, bodyId: model.geom_bodyid[g], meshId: mid, mesh });
+              }
+            }
+          } else {
+            // 地形重编译后重新绑定最新 geomId 与 bodyId
+            for (const item of directBodyGeoms) {
+              const newG = visualGeomByMeshId.get(item.meshId);
+              if (newG !== undefined) {
+                item.geomId = newG;
+                item.bodyId = model.geom_bodyid[newG];
+                item.mesh.userData.geomId = newG;
+                item.mesh.userData.bodyId = item.bodyId;
+              }
+            }
+          }
+        };
+
+        compileTerrainWorld('flat');
+
+        // 点击机身任意部位施加真实 3D 冲量推力
         const raycaster = new THREE.Raycaster();
-        const pointerDown = { x: 0, y: 0, t: 0 };
+        const pDown = { x: 0, y: 0, t: 0 };
         const onPointerDown = (ev: PointerEvent) => {
-          pointerDown.x = ev.clientX;
-          pointerDown.y = ev.clientY;
-          pointerDown.t = performance.now();
+          pDown.x = ev.clientX;
+          pDown.y = ev.clientY;
+          pDown.t = performance.now();
         };
         const onPointerUp = (ev: PointerEvent) => {
-          const dist = Math.hypot(ev.clientX - pointerDown.x, ev.clientY - pointerDown.y);
-          if (dist > 5 || performance.now() - pointerDown.t > 320 || !renderer) return;
+          if (!renderer || !model) return;
+          if (Math.hypot(ev.clientX - pDown.x, ev.clientY - pDown.y) > 6 || performance.now() - pDown.t > 320) return;
           const rect = renderer.domElement.getBoundingClientRect();
           const ndc = new THREE.Vector2(
             ((ev.clientX - rect.left) / rect.width) * 2 - 1,
@@ -259,18 +614,18 @@ export default function G1MujocoViewer({
           raycaster.setFromCamera(ndc, camera);
           const hits = raycaster.intersectObjects(pickTargets, false);
           if (hits.length > 0) {
-            const hitBody = hits[0].object.userData.bodyId ?? torsoBodyId;
-            const dir = raycaster.ray.direction.clone().setZ(0.08).normalize();
-            const force = 34;
-            pushQueueRef.current = {
+            const hitBody = hits[0].object.userData.bodyId || 1;
+            const dir = raycaster.ray.direction.clone().setZ(0.06).normalize();
+            const force = 48;
+            pushReqRef.current = {
               bodyId: hitBody,
               fx: dir.x * force,
               fy: dir.y * force,
               fz: dir.z * force,
-              until: performance.now() + 120,
+              until: performance.now() + 135,
             };
-            const linkName = mj.mj_id2name(mjModel, mj.mjtObj.mjOBJ_BODY.value, hitBody) || 'torso_link';
-            setSimInfo((prev) => ({ ...prev, pushTip: `已点击施力：${linkName} (34N)` }));
+            const bName = mj.mj_id2name(model, mj.mjtObj.mjOBJ_BODY.value, hitBody) || 'pelvis';
+            setTelemetry((prev) => ({ ...prev, tip: `已向 ${bName} 施加 48N 外力冲击` }));
           }
         };
 
@@ -291,97 +646,250 @@ export default function G1MujocoViewer({
 
         setStatus('ready');
 
-        const timestep = mjModel.opt.timestep || 0.002;
-        const disableActBit = mj.mjtDisableBit.mjDSBL_ACTUATION.value;
-        let lastFrame = performance.now();
-        let uiTick = 0;
+        let lastTime = performance.now();
+        let waveBlend = 0;
+        let walkArmBlend = 0;
+        let uiFrame = 0;
+        let prevPelvisPos = new THREE.Vector3(0, 0, 0.755);
 
         const animate = (now: number) => {
-          if (disposed || !renderer || !mjModel || !mjData) return;
+          if (disposed || !renderer || !model || !data) return;
           rafId = requestAnimationFrame(animate);
+
+          // 热切换地形
+          if (terrainReqRef.current) {
+            const nextT = terrainReqRef.current;
+            terrainReqRef.current = null;
+            compileTerrainWorld(nextT);
+            prevPelvisPos.set(0, 0, 0.755);
+            if (controls) {
+              controls.target.set(0, 0, 0.68);
+              camera.position.set(1.85, -1.45, 1.08);
+            }
+          }
 
           if (resetReqRef.current) {
             resetReqRef.current = false;
-            mjModel.opt.disableflags &= ~disableActBit;
-            mj.mj_resetDataKeyframe(mjModel, mjData, 0);
-            mj.mj_forward(mjModel, mjData);
+            controller.resetState(mj, model, data);
+            prevPelvisPos.set(0, 0, 0.755);
+            if (controls && camModeRef.current !== 'free') {
+              controls.target.set(0, 0, 0.68);
+              camera.position.set(1.85, -1.45, 1.08);
+            }
           }
 
-          const currentMode = modeRef.current;
-          if (currentMode === 'ragdoll') {
-            mjModel.opt.disableflags |= disableActBit;
-          } else {
-            mjModel.opt.disableflags &= ~disableActBit;
+          // 投掷 2.5kg 干扰物块
+          if (throwReqRef.current && throwBoxJntQposAdr >= 0 && throwBoxJntDofAdr >= 0) {
+            throwReqRef.current = false;
+            const px = data.qpos[0];
+            const py = data.qpos[1];
+            const pz = data.qpos[2];
+            const qw = data.qpos[3], qx = data.qpos[4], qy = data.qpos[5], qz = data.qpos[6];
+            const yaw = Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz));
+            const spawnDist = 0.92;
+            data.qpos[throwBoxJntQposAdr + 0] = px + Math.cos(yaw) * spawnDist;
+            data.qpos[throwBoxJntQposAdr + 1] = py + Math.sin(yaw) * spawnDist;
+            data.qpos[throwBoxJntQposAdr + 2] = pz + 0.14;
+            data.qpos[throwBoxJntQposAdr + 3] = 1;
+            data.qvel[throwBoxJntDofAdr + 0] = -Math.cos(yaw) * 4.3;
+            data.qvel[throwBoxJntDofAdr + 1] = -Math.sin(yaw) * 4.3;
+            data.qvel[throwBoxJntDofAdr + 2] = 1.05;
           }
 
-          const dtWall = Math.min((now - lastFrame) / 1000, 0.035);
-          lastFrame = now;
-          const steps = Math.max(1, Math.min(18, Math.round(dtWall / timestep)));
+          // 汇总键盘 + 屏幕方向键 + 一键迈步指令
+          const ks = keysRef.current;
+          let vx = padCmdRef.current.vx;
+          let vy = padCmdRef.current.vy;
+          let wz = padCmdRef.current.wz;
+          if (ks.has('w') || ks.has('arrowup')) vx = 0.62;
+          if (ks.has('s') || ks.has('arrowdown')) vx = -0.45;
+          if (ks.has('a') || ks.has('arrowleft')) wz = 0.85;
+          if (ks.has('d') || ks.has('arrowright')) wz = -0.85;
+          if (ks.has('q')) vy = 0.32;
+          if (ks.has('e')) vy = -0.32;
 
-          // 清空外力并按需注入脉冲扰动
-          mjData.xfrc_applied.fill(0);
-          const push = pushQueueRef.current;
+          if (autoWalkRef.current) {
+            if (now < autoWalkRef.current.until) {
+              vx = autoWalkRef.current.vx;
+            } else {
+              autoWalkRef.current = null;
+            }
+          }
+
+          const dtWall = Math.min((now - lastTime) / 1000, 0.035);
+          lastTime = now;
+          const timeScale = slowMoRef.current ? 0.25 : 1.0;
+          const subSteps = Math.max(1, Math.min(18, Math.round((dtWall * timeScale) / 0.002)));
+
+          data.xfrc_applied.fill(0);
+          const push = pushReqRef.current;
           if (push && now < push.until) {
-            const targetBody = push.bodyId > 0 ? push.bodyId : torsoBodyId;
-            mjData.xfrc_applied[targetBody * 6 + 0] = push.fx;
-            mjData.xfrc_applied[targetBody * 6 + 1] = push.fy;
-            mjData.xfrc_applied[targetBody * 6 + 2] = push.fz;
+            const bid = Math.min(model.nbody - 1, Math.max(1, push.bodyId));
+            data.xfrc_applied[bid * 6 + 0] = push.fx;
+            data.xfrc_applied[bid * 6 + 1] = push.fy;
+            data.xfrc_applied[bid * 6 + 2] = push.fz;
           }
 
-          for (let s = 0; s < steps; s++) {
-            const t = mjData.time;
-            for (let i = 0; i < baseCtrl.length; i++) {
-              mjData.ctrl[i] = baseCtrl[i];
-            }
-            if (currentMode === 'wave') {
-              // 右臂抬起挥手 + 左臂微张平衡配重
-              mjData.ctrl[22] = -0.78;
-              mjData.ctrl[23] = -0.56;
-              mjData.ctrl[24] = -0.18;
-              mjData.ctrl[25] = 0.56 + 0.36 * Math.sin(t * 6.5);
-              mjData.ctrl[26] = 0.25 * Math.cos(t * 6.5);
-              mjData.ctrl[15] = 0.24;
-              mjData.ctrl[16] = 0.28;
-            } else if (currentMode === 'squat') {
-              // 双腿对称深蹲（保持质心投影落在双足支撑多边形中心）
-              const phase = 0.5 - 0.5 * Math.cos(t * 2.8);
-              mjData.ctrl[0] = -0.42 * phase;
-              mjData.ctrl[3] = 0.84 * phase;
-              mjData.ctrl[4] = -0.42 * phase;
-              mjData.ctrl[6] = -0.42 * phase;
-              mjData.ctrl[9] = 0.84 * phase;
-              mjData.ctrl[10] = -0.42 * phase;
-              mjData.ctrl[15] = 0.2 - 0.35 * phase;
-              mjData.ctrl[22] = 0.2 - 0.35 * phase;
-            }
-            mj.mj_step(mjModel, mjData);
+          let autoRecovered = false;
+          for (let s = 0; s < subSteps; s++) {
+            const recovered = controller.stepPhysics(mj, model, data, {
+              vx,
+              vy,
+              wz,
+              squat: squatRef.current,
+              ragdoll: ragdollRef.current,
+              latencySteps: latencyRef.current ? 15 : 0,
+              torqueScale: weakTorqueRef.current ? 0.68 : 1.0,
+            });
+            if (recovered) autoRecovered = true;
+          }
+          if (autoRecovered) {
+            setTelemetry((prev) => ({ ...prev, tip: '检测到失稳倾覆 1.5s，已自动起身恢复平衡站立' }));
+            prevPelvisPos.set(data.qpos[0], data.qpos[1], data.qpos[2]);
           }
 
-          // 同步 MuJoCo 刚体世界位姿至 Three.js 网格
-          const xpos = mjData.geom_xpos;
-          const xmat = mjData.geom_xmat;
-          for (let i = 0; i < visualGeoms.length; i++) {
-            const { geomId, mesh } = visualGeoms[i];
+          // 同步骨盆与下肢刚体世界矩阵
+          const gxpos = data.geom_xpos;
+          const gxmat = data.geom_xmat;
+          for (let i = 0; i < directBodyGeoms.length; i++) {
+            const { geomId, mesh } = directBodyGeoms[i];
             const p = geomId * 3;
             const m = geomId * 9;
             mesh.matrix.set(
-              xmat[m + 0], xmat[m + 1], xmat[m + 2], xpos[p + 0],
-              xmat[m + 3], xmat[m + 4], xmat[m + 5], xpos[p + 1],
-              xmat[m + 6], xmat[m + 7], xmat[m + 8], xpos[p + 2],
+              gxmat[m + 0], gxmat[m + 1], gxmat[m + 2], gxpos[p + 0],
+              gxmat[m + 3], gxmat[m + 4], gxmat[m + 5], gxpos[p + 1],
+              gxmat[m + 6], gxmat[m + 7], gxmat[m + 8], gxpos[p + 2],
               0, 0, 0, 1,
             );
           }
 
-          uiTick++;
-          if (uiTick % 15 === 0) {
-            setSimInfo((prev) => ({
+          // 同步骨盆 Group 与双臂挥手/自然摆臂运动学
+          const pm = pelvisBodyId * 9;
+          const pp = pelvisBodyId * 3;
+          pelvisGroup.matrix.set(
+            data.xmat[pm + 0], data.xmat[pm + 1], data.xmat[pm + 2], data.xpos[pp + 0],
+            data.xmat[pm + 3], data.xmat[pm + 4], data.xmat[pm + 5], data.xpos[pp + 1],
+            data.xmat[pm + 6], data.xmat[pm + 7], data.xmat[pm + 8], data.xpos[pp + 2],
+            0, 0, 0, 1,
+          );
+
+          waveBlend += ((wavingRef.current ? 1 : 0) - waveBlend) * 0.1;
+          walkArmBlend += ((controller.rlActive && !ragdollRef.current ? 1 : 0) - walkArmBlend) * 0.1;
+          const swing = Math.sin(controller.gaitPhase * Math.PI * 2);
+
+          // 左臂在行走时与步态反相自然摆动
+          lShoulderPivot.rotation.set(0, 0.24 * swing * walkArmBlend, 0);
+          lElbowPivot.rotation.set(0, -0.26 * walkArmBlend, 0);
+
+          // 右臂支持行走摆臂与随时抬高至肩头挥手致意平滑混合
+          const waveOsc = Math.sin(data.time * 7.2);
+          rShoulderPivot.rotation.set(
+            -0.48 * waveBlend,
+            -0.24 * swing * walkArmBlend * (1 - waveBlend) - 1.52 * waveBlend,
+            0,
+          );
+          rElbowPivot.rotation.set(
+            0.36 * waveOsc * waveBlend,
+            -0.26 * walkArmBlend * (1 - waveBlend) - 0.52 * waveBlend,
+            0,
+          );
+
+          // 同步投掷物块位姿
+          if (throwBoxGeomId >= 0) {
+            const p = throwBoxGeomId * 3;
+            const m = throwBoxGeomId * 9;
+            throwBoxMesh.matrix.set(
+              gxmat[m + 0], gxmat[m + 1], gxmat[m + 2], gxpos[p + 0],
+              gxmat[m + 3], gxmat[m + 4], gxmat[m + 5], gxpos[p + 1],
+              gxmat[m + 6], gxmat[m + 7], gxmat[m + 8], gxpos[p + 2],
+              0, 0, 0, 1,
+            );
+          }
+
+          // 提取并渲染三维地面反作用力 (GRF) 接触矢量箭头
+          let totalVerticalForce = 0;
+          if (showGrfRef.current || uiFrame % 12 === 0) {
+            const contacts = data.contact;
+            const ncon = contacts.size();
+            let arrowIdx = 0;
+            for (let i = 0; i < ncon; i++) {
+              const con = contacts.get(i);
+              mj.mj_contactForce(model, data, i, forceBuf);
+              const fv = forceBuf.GetView();
+              const fr = con.frame;
+              const wx = fv[0] * fr[0] + fv[1] * fr[3] + fv[2] * fr[6];
+              const wy = fv[0] * fr[1] + fv[1] * fr[4] + fv[2] * fr[7];
+              const wzF = fv[0] * fr[2] + fv[1] * fr[5] + fv[2] * fr[8];
+              const mag = Math.hypot(wx, wy, wzF);
+              totalVerticalForce += Math.abs(wzF);
+
+              if (showGrfRef.current && mag > 8 && arrowIdx < MAX_ARROWS) {
+                const arrow = grfArrows[arrowIdx++];
+                arrow.visible = true;
+                arrow.position.set(con.pos[0], con.pos[1], con.pos[2]);
+                const dir = new THREE.Vector3(wx, wy, Math.abs(wzF)).normalize();
+                arrow.setDirection(dir);
+                const len = Math.min(0.85, Math.max(0.08, mag / 290));
+                arrow.setLength(len, Math.min(0.11, len * 0.28), 0.042);
+              }
+              con.delete();
+            }
+            contacts.delete();
+            for (let i = arrowIdx; i < MAX_ARROWS; i++) {
+              grfArrows[i].visible = false;
+            }
+          } else {
+            for (let i = 0; i < MAX_ARROWS; i++) grfArrows[i].visible = false;
+          }
+
+          // 相机跟随 / 自由 / 第一人称头部雷达视角
+          const curPelvis = new THREE.Vector3(data.qpos[0], data.qpos[1], data.qpos[2]);
+          const cm = camModeRef.current;
+          if (cm === 'follow' && controls) {
+            if (!controls.enabled) {
+              // 刚从第一人称切回第三人称跟随时，恢复标准观察距离
+              controls.enabled = true;
+              camera.position.set(curPelvis.x + 1.85, curPelvis.y - 1.45, curPelvis.z + 0.32);
+              controls.target.set(curPelvis.x, curPelvis.y, Math.max(0.5, curPelvis.z - 0.06));
+            }
+            const delta = curPelvis.clone().sub(prevPelvisPos);
+            camera.position.add(new THREE.Vector3(delta.x, delta.y, 0));
+            controls.target.add(new THREE.Vector3(delta.x, delta.y, 0));
+            controls.target.z += (Math.max(0.45, curPelvis.z - 0.06) - controls.target.z) * 0.1;
+            controls.update();
+          } else if (cm === 'fpv') {
+            if (controls) controls.enabled = false;
+            const qw = data.qpos[3], qx = data.qpos[4], qy = data.qpos[5], qz = data.qpos[6];
+            const quat = new THREE.Quaternion(qx, qy, qz, qw);
+            const headOffset = new THREE.Vector3(0.11, 0, 0.46).applyQuaternion(quat);
+            const lookAhead = new THREE.Vector3(1.8, 0, 0.22).applyQuaternion(quat);
+            camera.position.copy(curPelvis).add(headOffset);
+            camera.lookAt(curPelvis.clone().add(lookAhead));
+          } else if (controls) {
+            controls.enabled = true;
+            controls.update();
+          }
+          prevPelvisPos.copy(curPelvis);
+
+          uiFrame++;
+          if (uiFrame % 12 === 0) {
+            const spd = Math.hypot(data.qvel[0], data.qvel[1]);
+            const stLabel = ragdollRef.current
+              ? '力矩切断'
+              : controller.rlActive
+                ? 'LSTM 闭环步态'
+                : squatRef.current
+                  ? '闭环深蹲平衡'
+                  : '安静站立待命';
+            setTelemetry((prev) => ({
               ...prev,
-              hz: Math.round(1 / timestep),
-              pelvisZ: Number(mjData.qpos[2]).toFixed(2),
+              stateLabel: stLabel,
+              speed: spd.toFixed(2),
+              pelvisZ: Number(data.qpos[2]).toFixed(2),
+              grfN: Math.round(totalVerticalForce),
             }));
           }
 
-          controls?.update();
           renderer.render(scene, camera);
         };
 
@@ -389,7 +897,7 @@ export default function G1MujocoViewer({
       } catch (err: any) {
         if (!disposed) {
           setStatus('error');
-          setErrorMsg(err?.message || 'MuJoCo 仿真初始化异常');
+          setErrorMsg(err?.message || '物理引擎初始化失败');
         }
       }
     })();
@@ -401,25 +909,28 @@ export default function G1MujocoViewer({
       controls?.dispose();
       renderer?.dispose();
       try {
-        mjData?.delete();
-        mjModel?.delete();
-        mjInstance?.FS?.unmount(mountDir);
+        forceBuf?.delete();
+        data?.delete();
+        model?.delete();
+        mj?.FS?.unmount(mountDir);
       } catch {
-        // 忽略卸载清理异常
+        // 忽略清理异常
       }
     };
-  }, [enableWheelZoom]);
-
-  const modeButtons: Array<{ key: SimMode; label: string }> = [
-    { key: 'stand', label: '平衡站立' },
-    { key: 'wave', label: '挥手致意' },
-    { key: 'squat', label: '深蹲屈膝' },
-    { key: 'ragdoll', label: '卸力倒地' },
-  ];
+  }, [inView, enableWheelZoom, variant]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-ink-700 bg-ink-900">
-      {/* 顶部极简控制状态栏 */}
+    <div
+      ref={wrapperRef}
+      onMouseEnter={() => {
+        hoveredRef.current = true;
+      }}
+      onMouseLeave={() => {
+        hoveredRef.current = false;
+      }}
+      className="overflow-hidden rounded-xl border border-ink-700 bg-ink-900"
+    >
+      {/* 顶部极简状态栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700/80 px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2.5">
           <span
@@ -427,23 +938,44 @@ export default function G1MujocoViewer({
               status === 'ready' ? 'bg-accent' : status === 'error' ? 'bg-warn' : 'animate-pulse bg-muted'
             }`}
           />
-          <span className="font-medium text-fg">宇树 G1 实时物理仿真</span>
-          <span className="hidden font-mono text-muted sm:inline">MuJoCo WASM · 29 自由度 · {simInfo.hz}Hz</span>
+          <span className="font-medium text-fg">宇树 G1 闭环强化学习仿真</span>
+          <span className="hidden font-mono text-muted sm:inline">
+            MuJoCo 4.1 · 50Hz LSTM 步态 / 500Hz 动力学
+          </span>
         </div>
-        <span className="font-mono text-[11px] text-muted">
-          {status === 'ready' ? `骨盆高度 ${simInfo.pelvisZ}m` : '正在加载刚体动力学模型...'}
-        </span>
+
+        <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
+          {status === 'ready' ? (
+            <>
+              <span className="text-accent">{telemetry.stateLabel}</span>
+              <span>{telemetry.speed} m/s</span>
+              <span className="hidden sm:inline">高度 {telemetry.pelvisZ}m</span>
+            </>
+          ) : (
+            <span>加载中 {loadPct}%</span>
+          )}
+        </div>
       </div>
 
-      {/* 3D 物理画布区 */}
+      {/* 三维渲染视口 */}
       <div className={`relative w-full bg-[#0f1216] ${heightClass}`}>
         <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
 
-        {status === 'loading' && (
-          <div className="absolute inset-0 grid place-items-center bg-[#0f1216] text-center">
-            <div>
-              <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-ink-600 border-t-accent" />
-              <p className="mt-3 text-xs text-muted">正在加载宇树 G1 网格与 MuJoCo WebAssembly 求解器...</p>
+        {/* 字节级加载进度条 */}
+        {(status === 'idle' || status === 'loading') && (
+          <div className="absolute inset-0 grid place-items-center bg-[#0f1216] px-8 text-center">
+            <div className="w-full max-w-xs">
+              <div className="flex justify-between font-mono text-xs text-muted">
+                <span>初始化仿真环境</span>
+                <span>{loadPct}%</span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-800">
+                <div
+                  className="h-full bg-accent transition-all duration-150"
+                  style={{ width: `${Math.max(4, loadPct)}%` }}
+                />
+              </div>
+              <p className="mt-2.5 text-xs text-muted">{loadStage}</p>
             </div>
           </div>
         )}
@@ -451,7 +983,7 @@ export default function G1MujocoViewer({
         {status === 'error' && (
           <div className="absolute inset-0 grid place-items-center bg-[#0f1216] p-6 text-center">
             <div>
-              <p className="text-sm text-fg">仿真场景未能加载</p>
+              <p className="text-sm text-fg">仿真环境加载异常</p>
               <p className="mt-1 text-xs text-muted">{errorMsg}</p>
             </div>
           </div>
@@ -459,36 +991,63 @@ export default function G1MujocoViewer({
 
         {status === 'ready' && (
           <>
-            <div className="pointer-events-none absolute left-3 top-3 rounded bg-ink-950/75 px-2.5 py-1 text-[11px] text-muted backdrop-blur-sm">
-              {simInfo.pushTip || '拖拽旋转视角 · 点击机器人任意部位施加物理推力'}
+            {/* 左上角轻量操作指引 */}
+            <div className="pointer-events-none absolute left-3 top-3 max-w-[78%] rounded bg-ink-950/75 px-2.5 py-1 text-[11px] text-muted backdrop-blur-sm">
+              {telemetry.tip || '按 W A S D / 右下方向键行走 · 点击机身施力 · 支持边走边挥手'}
             </div>
 
-            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+            {/* 底部极简操控条 + 鼠标/触屏方向键 */}
+            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
-                {modeButtons.map((b) => (
+                <button
+                  type="button"
+                  onClick={triggerStepDemo}
+                  className="rounded border border-accent/70 bg-accent/15 px-2.5 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/25"
+                >
+                  迈步行走
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleWave}
+                  className={`rounded border px-2.5 py-1 text-xs transition-colors ${
+                    waving
+                      ? 'border-accent/70 bg-accent/15 font-medium text-accent'
+                      : 'border-ink-600 bg-ink-950/85 text-muted hover:text-fg'
+                  }`}
+                >
+                  挥手
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSquat}
+                  className={`rounded border px-2.5 py-1 text-xs transition-colors ${
+                    squatting
+                      ? 'border-accent/70 bg-accent/15 font-medium text-accent'
+                      : 'border-ink-600 bg-ink-950/85 text-muted hover:text-fg'
+                  }`}
+                >
+                  深蹲
+                </button>
+                <button
+                  type="button"
+                  onClick={triggerPush}
+                  className="rounded border border-ink-600 bg-ink-950/85 px-2.5 py-1 text-xs text-fg transition-colors hover:border-accent/60 hover:text-accent"
+                >
+                  推力冲击
+                </button>
+                {variant === 'workbench' && (
                   <button
-                    key={b.key}
                     type="button"
-                    onClick={() => handleMode(b.key)}
+                    onClick={toggleRagdoll}
                     className={`rounded border px-2.5 py-1 text-xs transition-colors ${
-                      mode === b.key
-                        ? 'border-accent/70 bg-accent/15 font-medium text-accent'
+                      ragdoll
+                        ? 'border-warn/70 bg-warn/15 text-warn'
                         : 'border-ink-600 bg-ink-950/85 text-muted hover:text-fg'
                     }`}
                   >
-                    {b.label}
+                    卸力
                   </button>
-                ))}
-              </div>
-
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={triggerTorsoPush}
-                  className="rounded border border-ink-600 bg-ink-950/85 px-2.5 py-1 text-xs text-fg transition-colors hover:border-accent/60 hover:text-accent"
-                >
-                  推力扰动
-                </button>
+                )}
                 <button
                   type="button"
                   onClick={triggerReset}
@@ -497,10 +1056,153 @@ export default function G1MujocoViewer({
                   复位
                 </button>
               </div>
+
+              {/* 免键盘屏幕方向键（按住即走，松开自动收步停稳） */}
+              <div className="flex items-center gap-1 rounded-lg border border-ink-700/90 bg-ink-950/85 p-1 backdrop-blur-sm">
+                {(
+                  [
+                    { k: 'left', label: '↺ 左转', vx: 0, vy: 0, wz: 0.85 },
+                    { k: 'fwd', label: '↑ 前进', vx: 0.62, vy: 0, wz: 0 },
+                    { k: 'back', label: '↓ 后退', vx: -0.45, vy: 0, wz: 0 },
+                    { k: 'right', label: '↻ 右转', vx: 0, vy: 0, wz: -0.85 },
+                  ] as const
+                ).map((d) => (
+                  <button
+                    key={d.k}
+                    type="button"
+                    onPointerDown={() => setPadHold(d.k, d.vx, d.vy, d.wz)}
+                    onPointerUp={() => setPadHold('', 0, 0, 0)}
+                    onPointerLeave={() => {
+                      if (activePad === d.k) setPadHold('', 0, 0, 0);
+                    }}
+                    onPointerCancel={() => setPadHold('', 0, 0, 0)}
+                    className={`select-none rounded px-2 py-1 text-[11px] transition-colors ${
+                      activePad === d.k
+                        ? 'bg-accent text-ink-950 font-medium'
+                        : 'text-muted hover:bg-ink-800 hover:text-fg'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </>
         )}
       </div>
+
+      {/* 二级详页专属：Sim-to-Real 地形越障、扰动压测与动力学透视实验台（首页不渲染，保持一级极简） */}
+      {variant === 'workbench' && status === 'ready' && (
+        <div className="grid gap-3 border-t border-ink-700 bg-ink-950/90 px-4 py-3.5 text-xs sm:grid-cols-3">
+          {/* 1. 真实可通行测试地形 */}
+          <div>
+            <div className="text-[11px] text-muted">测试地形（即时重编译）</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {(['flat', 'course', 'wet'] as TerrainType[]).map((tKey) => (
+                <button
+                  key={tKey}
+                  type="button"
+                  onClick={() => switchTerrain(tKey)}
+                  className={`rounded border px-2.5 py-1 text-xs transition-colors ${
+                    terrain === tKey
+                      ? 'border-accent/60 bg-accent/15 text-accent'
+                      : 'border-ink-700 text-muted hover:text-fg'
+                  }`}
+                >
+                  {TERRAIN_LABELS[tKey].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Sim-to-Real 恶劣工况压测 */}
+          <div>
+            <div className="text-[11px] text-muted">Sim-to-Real 扰动注入</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !latencyRef.current;
+                  latencyRef.current = next;
+                  setLatencyOn(next);
+                }}
+                className={`rounded border px-2 py-1 text-xs ${
+                  latencyOn ? 'border-warn/60 bg-warn/15 text-warn' : 'border-ink-700 text-muted hover:text-fg'
+                }`}
+              >
+                +30ms 延迟
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !weakTorqueRef.current;
+                  weakTorqueRef.current = next;
+                  setWeakTorqueOn(next);
+                }}
+                className={`rounded border px-2 py-1 text-xs ${
+                  weakTorqueOn ? 'border-warn/60 bg-warn/15 text-warn' : 'border-ink-700 text-muted hover:text-fg'
+                }`}
+              >
+                70% 弱电机
+              </button>
+              <button
+                type="button"
+                onClick={triggerThrowBox}
+                className="rounded border border-ink-700 px-2 py-1 text-xs text-fg hover:border-accent/50 hover:text-accent"
+              >
+                投掷 2.5kg 物块
+              </button>
+            </div>
+          </div>
+
+          {/* 3. 动力学透视与相机模式 */}
+          <div>
+            <div className="text-[11px] text-muted">
+              动力学透视 {showGrf && <span className="font-mono text-accent">· 垂直支撑 {telemetry.grfN}N</span>}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showGrfRef.current;
+                  showGrfRef.current = next;
+                  setShowGrf(next);
+                }}
+                className={`rounded border px-2 py-1 text-xs ${
+                  showGrf ? 'border-accent/60 bg-accent/15 text-accent' : 'border-ink-700 text-muted hover:text-fg'
+                }`}
+              >
+                接触力箭头
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !slowMoRef.current;
+                  slowMoRef.current = next;
+                  setSlowMo(next);
+                }}
+                className={`rounded border px-2 py-1 text-xs ${
+                  slowMo ? 'border-accent/60 bg-accent/15 text-accent' : 'border-ink-700 text-muted hover:text-fg'
+                }`}
+              >
+                0.25× 慢放
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const order: CameraMode[] = ['follow', 'free', 'fpv'];
+                  const next = order[(order.indexOf(camModeRef.current) + 1) % order.length];
+                  camModeRef.current = next;
+                  setCamMode(next);
+                }}
+                className="rounded border border-ink-700 px-2 py-1 text-xs text-muted hover:text-fg"
+              >
+                视角：{camMode === 'follow' ? '跟随' : camMode === 'free' ? '自由' : '头部第一人称'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

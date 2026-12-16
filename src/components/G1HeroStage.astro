@@ -34,9 +34,9 @@ import G1MujocoViewer from './demos/G1MujocoViewer';
       </div>
     </div>
 
-    <!-- 右侧：真实浏览器内宇树 G1 MuJoCo WebAssembly 三维刚体物理仿真舞台 -->
+    <!-- 右侧：真实浏览器内宇树 G1 MuJoCo 4.1 + 50Hz LSTM 强化学习闭环行走舞台 -->
     <div class="lg:col-span-7">
-      <G1MujocoViewer client:only="react" enableWheelZoom={false} heightClass="h-[390px] sm:h-[430px]" />
+      <G1MujocoViewer client:only="react" variant="hero" enableWheelZoom={false} heightClass="h-[400px] sm:h-[440px]" />
     </div>
   </div>
 </section>
