@@ -1,0 +1,38 @@
+---
+import { profile, TODO, nav } from '../data/profile';
+interface Props {
+  paper?: boolean;
+}
+const { paper = false } = Astro.props;
+const c = profile.contact;
+const links = [
+  { label: '邮箱', value: c.email, href: c.email && c.email !== TODO ? `mailto:${c.email}` : '' },
+  { label: 'GitHub', value: c.github, href: c.github && c.github !== TODO ? c.github : '' },
+  { label: '微信', value: c.wechat, href: '' },
+];
+---
+
+<footer class:list={['border-t', paper ? 'border-zinc-200 bg-paper text-zinc-500' : 'border-ink-700 bg-ink-950 text-muted']}>
+  <div class="mx-auto grid max-w-6xl gap-8 px-5 py-10 text-sm md:grid-cols-3">
+    <div>
+      <div class:list={['font-semibold', paper ? 'text-zinc-900' : 'text-fg']}>{profile.name}</div>
+      <p class="mt-1">{profile.title} · {profile.tagline}</p>
+    </div>
+    <div class="flex flex-wrap gap-x-5 gap-y-2">
+      {nav.map((n) => <a href={n.href} class="hover:text-accent">{n.label}</a>)}
+    </div>
+    <ul class="space-y-1.5">
+      {
+        links.map((l) => (
+          <li class="flex gap-2">
+            <span class="w-14 shrink-0">{l.label}</span>
+            {l.value === TODO ? <span class="todo">{TODO}</span> : l.href ? <a href={l.href} class="hover:text-accent">{l.value}</a> : <span>{l.value}</span>}
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <div class:list={['border-t py-4 text-center text-xs', paper ? 'border-zinc-200' : 'border-ink-700']}>
+    © {new Date().getFullYear()} {profile.name} · 基于 Astro 构建
+  </div>
+</footer>

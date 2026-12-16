@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --color-ink-950: #0a0b0d;
+  --color-ink-900: #111317;
+  --color-ink-800: #171a1f;
+  --color-ink-700: #1f2329;
+  --color-ink-600: #2a2f37;
+  --color-fg: #e6e8eb;
+  --color-muted: #8a9099;
+  --color-accent: #3ee6c4;
+  --color-accent-dim: #1f8f7a;
+  --color-warn: #ff7a45;
+  --color-paper: #fafaf7;
+
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+/* 跨页面过渡动画（浏览器原生，无需 JS） */
+@view-transition {
+  navigation: auto;
+}
+
+html {
+  background: var(--color-ink-950);
+  color: var(--color-fg);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+
+/* 细网格背景 */
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.glow-accent {
+  box-shadow: 0 0 0 1px rgb(62 230 196 / 0.25), 0 0 40px -10px rgb(62 230 196 / 0.45);
+}
+
+.text-gradient {
+  background: linear-gradient(120deg, #ffffff 0%, #b9fff0 45%, var(--color-accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.todo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px dashed rgb(255 122 69 / 0.6);
+  color: var(--color-warn);
+  border-radius: 0.375rem;
+  padding: 0 0.4rem;
+  font-size: 0.85em;
+}

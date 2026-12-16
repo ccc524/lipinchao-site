@@ -1,0 +1,30 @@
+---
+interface Props {
+  name: string;
+  desc: string;
+  stage: string;
+}
+const { name, desc, stage } = Astro.props;
+---
+
+<section class="not-prose my-10 overflow-hidden rounded-2xl border border-accent/30 bg-ink-900 glow-accent">
+  <div class="flex items-center justify-between border-b border-ink-700 px-5 py-3">
+    <div class="flex items-center gap-2">
+      <span class="h-2.5 w-2.5 rounded-full bg-warn"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+      <span class="h-2.5 w-2.5 rounded-full bg-accent"></span>
+      <span class="ml-3 font-mono text-xs text-muted">interactive-demo</span>
+    </div>
+    <span class="rounded-full bg-warn/10 px-2.5 py-0.5 text-xs text-warn ring-1 ring-warn/40">{stage}</span>
+  </div>
+  <div class="bg-grid relative grid min-h-72 place-items-center p-8 text-center">
+    <div>
+      <div class="text-xs uppercase tracking-[0.25em] text-accent">可交互 Demo</div>
+      <div class="mt-2 text-xl font-semibold text-fg">{name}</div>
+      <p class="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-muted">{desc}</p>
+      <div class="mt-5 inline-flex items-center gap-2 rounded-md border border-dashed border-ink-600 px-3 py-1.5 font-mono text-xs text-muted">
+        <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-accent"></span> 占位中 · 将在此处嵌入真实可点击界面
+      </div>
+    </div>
+  </div>
+</section>

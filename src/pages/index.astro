@@ -1,0 +1,124 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import G1HeroStage from '../components/G1HeroStage.astro';
+import ProjectCard from '../components/ProjectCard.astro';
+import { pillars, profile } from '../data/profile';
+
+const allProjects = (await getCollection('projects', ({ data }) => !data.draft)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+const featuredProjects = allProjects.filter((p) => p.data.featured);
+const recentNotes = (await getCollection('notes', ({ data }) => !data.draft)).slice(0, 2);
+---
+
+<BaseLayout overlayHeader={true}>
+  <!-- 第一屏：宇树 G1 MuJoCo 全屏主舞台 -->
+  <G1HeroStage />
+
+  <!-- 第二屏：三大复合工程能力支柱 -->
+  <section id="pillars" class="mx-auto max-w-6xl px-5 py-20">
+    <div class="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      <div>
+        <div class="font-mono text-xs uppercase tracking-widest text-accent">CORE PILLARS</div>
+        <h2 class="mt-2 text-2xl font-bold text-fg sm:text-3xl">从真机、平台到商业交付的工程闭环</h2>
+      </div>
+      <a href="/about" class="text-sm text-muted hover:text-accent">查看完整能力矩阵与履历 →</a>
+    </div>
+
+    <div class="mt-10 grid gap-6 md:grid-cols-3">
+      {
+        pillars.map((p) => (
+          <a
+            href={p.link}
+            class="group flex flex-col justify-between rounded-2xl border border-ink-700 bg-ink-900 p-6 transition hover:-translate-y-0.5 hover:border-accent/40"
+          >
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-2xl">{p.icon}</span>
+                <span class="font-mono text-xs text-muted group-hover:text-accent">查看代表项目 →</span>
+              </div>
+              <h3 class="mt-4 text-xl font-bold text-fg">
+                {p.title}
+                <span class="ml-2 text-sm font-normal text-muted">/ {p.subtitle}</span>
+              </h3>
+              <p class="mt-3 text-sm leading-relaxed text-muted">{p.desc}</p>
+            </div>
+            <div class="mt-6 flex flex-wrap gap-1.5">
+              {p.tags.map((t) => (
+                <span class="rounded bg-ink-800 px-2 py-0.5 font-mono text-[11px] text-muted">{t}</span>
+              ))}
+            </div>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- 第三屏：精选核心项目（含可交互平台入口） -->
+  <section class="border-t border-ink-800 bg-ink-900/40 py-20">
+    <div class="mx-auto max-w-6xl px-5">
+      <div class="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <div class="font-mono text-xs uppercase tracking-widest text-accent">SELECTED WORK</div>
+          <h2 class="mt-2 text-2xl font-bold text-fg sm:text-3xl">代表性实战项目</h2>
+          <p class="mt-2 text-sm text-muted">点击进入架构拆解、源码排障复盘与可交互界面演示</p>
+        </div>
+        <a href="/projects" class="text-sm font-medium text-accent hover:underline">
+          查看全部 {allProjects.length} 个项目（含待补充预留位） →
+        </a>
+      </div>
+
+      <div class="mt-10 grid gap-6 md:grid-cols-3">
+        {featuredProjects.map((project) => <ProjectCard project={project} />)}
+      </div>
+    </div>
+  </section>
+
+  <!-- 第四屏：实战技术笔记与个人简介入口 -->
+  <section class="mx-auto max-w-6xl px-5 py-20">
+    <div class="grid gap-10 lg:grid-cols-12">
+      <div class="lg:col-span-7">
+        <div class="font-mono text-xs uppercase tracking-widest text-accent">FIELD NOTES</div>
+        <h2 class="mt-2 text-2xl font-bold text-fg">一线排障与架构笔记</h2>
+        <div class="mt-6 space-y-4">
+          {
+            recentNotes.map((note) => (
+              <a
+                href={`/notes/${note.id}`}
+                class="block rounded-xl border border-ink-700 bg-ink-900 p-5 transition hover:border-accent/40"
+              >
+                <div class="flex items-center justify-between font-mono text-xs text-muted">
+                  <span>{note.data.date}</span>
+                  <span>阅读全文 →</span>
+                </div>
+                <h3 class="mt-1.5 text-base font-semibold text-fg">{note.data.title}</h3>
+                <p class="mt-1.5 text-sm text-muted">{note.data.summary}</p>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="lg:col-span-5">
+        <div class="flex h-full flex-col justify-between rounded-2xl border border-ink-700 bg-ink-900 p-6">
+          <div>
+            <div class="font-mono text-xs uppercase tracking-widest text-accent">PROFILE</div>
+            <h3 class="mt-2 text-xl font-bold text-fg">{profile.name} · {profile.title}</h3>
+            <p class="mt-3 text-sm leading-relaxed text-muted">
+              {profile.education.school} · {profile.education.major}（{profile.education.degree}）。两年具身智能与异构机器人平台研发及政企项目落地沉淀，曾担任团队 AI / 具身研发岗技术面试官。
+            </p>
+          </div>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a
+              href="/about"
+              class="rounded-xl bg-accent/15 px-4 py-2.5 text-sm font-medium text-accent ring-1 ring-accent/40 transition hover:bg-accent/25"
+            >
+              进入详细个人简介 →
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

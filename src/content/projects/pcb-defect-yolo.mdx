@@ -1,0 +1,29 @@
+---
+title: "基于 YOLO11 小目标增强的 PCB 微小缺陷检测"
+summary: "整合多源工业印制电路板数据集，横向评测 Faster R-CNN、YOLOv10/11 与 RT-DETR 三大检测范式，并针对微小鼠咬与毛刺缺陷改进小目标特征层。"
+period: "2024.11 – 2025.06"
+role: "独立完成（本科毕业设计）"
+category: "视觉算法"
+tags: ["YOLO11", "RT-DETR", "Faster R-CNN", "小目标检测", "ONNX / Jetson"]
+order: 6
+featured: false
+metrics:
+  - label: "缺陷类别"
+    value: "6 类高频微缺陷"
+  - label: "对比范式"
+    value: "两阶段/CNN/Transformer"
+  - label: "端侧沉淀"
+    value: "ONNX + Jetson 部署"
+  - label: "工程衔接"
+    value: "支撑在职工业 CV"
+---
+
+## 一、课题背景
+
+工业印制电路板（PCB）上的 **缺孔、鼠咬、开路、短路、毛刺、假铜** 6 类缺陷像素占比极小、形态多变且与铜箔背景对比度低，常规目标检测器极易发生漏检。
+
+## 二、核心实验与工程沉淀
+
+1. **多源数据集标准化流水线**：整合 DeepPCB、PKU PCB 等公开数据集，编写自动化 XML / JSON 转 YOLO 标签清洗脚本与数据增强流水线。
+2. **三大检测范式系统评测**：在同一实验基准下定量对比两阶段检测器（Faster R-CNN）、单阶段 CNN 检测器（YOLOv10 / YOLO11 不同尺度）以及基于 Transformer 的端到端检测器（RT-DETR）在微小缺陷上的收敛速度、mAP 精度与推理帧率。
+3. **小目标特征增强与边缘端衔接**：在综合表现最优的 YOLO11 基线上引入小目标特征增强改进，显著降低微小鼠咬与毛刺漏检率；结合前期在 **NVIDIA Jetson Nano** 上的 PyTorch → ONNX / TorchScript 导出与 ARM 环境固化经验，直接为入职后承担工业安全视觉项目奠定了扎实的工程底座。

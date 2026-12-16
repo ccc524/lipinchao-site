@@ -1,0 +1,98 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import DemoSlot from '../../components/DemoSlot.astro';
+
+export async function getStaticPaths() {
+  const projects = (await getCollection('projects', ({ data }) => !data.draft)).sort(
+    (a, b) => a.data.order - b.data.order,
+  );
+  return projects.map((project, index) => ({
+    params: { id: project.id },
+    props: {
+      project,
+      prev: index > 0 ? projects[index - 1] : null,
+      next: index < projects.length - 1 ? projects[index + 1] : null,
+    },
+  }));
+}
+
+const { project, prev, next } = Astro.props;
+const d = project.data;
+const { Content } = await render(project);
+---
+
+<BaseLayout title={d.title} description={d.summary}>
+  <article class="mx-auto max-w-4xl px-5 py-14">
+    <a href="/projects" class="inline-flex items-center gap-1.5 font-mono text-xs text-muted hover:text-accent">
+      ← 返回全部项目
+    </a>
+
+    <header class="mt-6 border-b border-ink-700 pb-8">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span class="rounded-full bg-accent/15 px-3 py-1 text-xs font-medium text-accent">{d.category}</span>
+        <span class="font-mono text-xs text-muted">{d.period}</span>
+        <span class="text-ink-600">·</span>
+        <span class="text-xs text-muted">角色：{d.role}</span>
+      </div>
+
+      <h1 class="mt-4 text-3xl font-bold leading-tight text-fg sm:text-4xl">{d.title}</h1>
+      <p class="mt-4 text-base leading-relaxed text-muted">{d.summary}</p>
+
+      <div class="mt-5 flex flex-wrap gap-2">
+        {d.tags.map((t) => <span class="rounded-md border border-ink-700 bg-ink-900 px-2.5 py-1 font-mono text-xs text-fg">{t}</span>)}
+      </div>
+
+      {
+        d.metrics.length > 0 && (
+          <div class="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {d.metrics.map((m) => (
+              <div class="rounded-xl border border-ink-700 bg-ink-900 p-3.5">
+                <div class="font-mono text-lg font-bold text-accent">{m.value}</div>
+                <div class="mt-0.5 text-xs text-muted">{m.label}</div>
+              </div>
+            ))}
+          </div>
+        )
+      }
+    </header>
+
+    <!-- 可交互系统界面挂载区（若该项目配有交互 Demo） -->
+    {d.demo && <DemoSlot name={d.demo.name} desc={d.demo.desc} stage={d.demo.stage} />}
+
+    <!-- 正文详情 -->
+    <div
+      class="prose prose-invert mt-10 max-w-none prose-headings:text-fg prose-p:text-zinc-300 prose-strong:text-fg prose-code:rounded prose-code:bg-ink-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-ink-700 prose-pre:bg-ink-900"
+    >
+      <Content />
+    </div>
+
+    <!-- 实拍图与工作电脑素材预留提示 -->
+    <div class="mt-10 rounded-xl border border-dashed border-ink-600 bg-ink-900/50 p-5 text-sm text-muted">
+      <span class="todo">【实拍图 / 现场视频预留位】</span>
+      <span class="ml-2">后续可将脱敏后的现场联调照片、点云截图或演示视频放入 <code class="font-mono text-xs text-fg">public/images/projects/</code> 并在本文档一键启用。</span>
+    </div>
+
+    <!-- 上下篇项目跳转 -->
+    <nav class="mt-12 grid gap-4 border-t border-ink-700 pt-8 sm:grid-cols-2">
+      {
+        prev ? (
+          <a href={`/projects/${prev.id}`} class="rounded-xl border border-ink-700 bg-ink-900 p-4 transition hover:border-accent/40">
+            <div class="font-mono text-xs text-muted">← 上一个项目</div>
+            <div class="mt-1 font-medium text-fg">{prev.data.title}</div>
+          </a>
+        ) : (
+          <div />
+        )
+      }
+      {
+        next && (
+          <a href={`/projects/${next.id}`} class="rounded-xl border border-ink-700 bg-ink-900 p-4 text-right transition hover:border-accent/40">
+            <div class="font-mono text-xs text-muted">下一个项目 →</div>
+            <div class="mt-1 font-medium text-fg">{next.data.title}</div>
+          </a>
+        )
+      }
+    </nav>
+  </article>
+</BaseLayout>

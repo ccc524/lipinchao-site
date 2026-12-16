@@ -1,0 +1,84 @@
+---
+import { nav, profile } from '../data/profile';
+
+interface Props {
+  overlay?: boolean;
+  paper?: boolean;
+}
+const { overlay = false, paper = false } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const isActive = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
+---
+
+<header
+  id="site-header"
+  data-overlay={overlay ? 'true' : 'false'}
+  class:list={[
+    'fixed inset-x-0 top-0 z-50 h-16 transition-colors duration-300',
+    paper ? 'bg-paper/85 backdrop-blur-md border-b border-zinc-200' : overlay ? 'bg-transparent' : 'bg-ink-950/75 backdrop-blur-md border-b border-ink-700',
+  ]}
+>
+  <div class="mx-auto flex h-full max-w-6xl items-center justify-between px-5">
+    <a href="/" class="group flex items-center gap-2.5">
+      <span class="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 font-mono text-sm font-bold text-accent ring-1 ring-accent/30 transition group-hover:bg-accent/20">LP</span>
+      <span class:list={['font-semibold tracking-wide', paper ? 'text-zinc-900' : 'text-fg']}>{profile.name}</span>
+      <span class:list={['hidden text-xs sm:inline', paper ? 'text-zinc-500' : 'text-muted']}>/ {profile.title}</span>
+    </a>
+
+    <nav class="hidden items-center gap-1 md:flex">
+      {
+        nav.map((item) => (
+          <a
+            href={item.href}
+            class:list={[
+              'relative rounded-md px-3.5 py-2 text-sm transition',
+              isActive(item.href)
+                ? paper
+                  ? 'text-zinc-900 font-medium'
+                  : 'text-fg font-medium'
+                : paper
+                  ? 'text-zinc-500 hover:text-zinc-900'
+                  : 'text-muted hover:text-fg',
+            ]}
+          >
+            {item.label}
+            {isActive(item.href) && <span class="absolute inset-x-3 -bottom-px h-px bg-accent" />}
+          </a>
+        ))
+      }
+    </nav>
+
+    <button id="menu-btn" class:list={['md:hidden rounded-md p-2', paper ? 'text-zinc-700' : 'text-fg']} aria-label="打开菜单">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    </button>
+  </div>
+
+  <div id="mobile-menu" class:list={['hidden border-t md:hidden', paper ? 'bg-paper border-zinc-200' : 'bg-ink-950 border-ink-700']}>
+    {
+      nav.map((item) => (
+        <a href={item.href} class:list={['block px-5 py-3 text-sm', isActive(item.href) ? 'text-accent' : paper ? 'text-zinc-700' : 'text-fg']}>
+          {item.label}
+        </a>
+      ))
+    }
+  </div>
+</header>
+
+<script>
+  const header = document.getElementById('site-header');
+  const btn = document.getElementById('menu-btn');
+  const menu = document.getElementById('mobile-menu');
+  btn?.addEventListener('click', () => menu?.classList.toggle('hidden'));
+  if (header?.dataset.overlay === 'true') {
+    const onScroll = () => {
+      const scrolled = window.scrollY > 40;
+      header.classList.toggle('bg-ink-950/75', scrolled);
+      header.classList.toggle('backdrop-blur-md', scrolled);
+      header.classList.toggle('border-b', scrolled);
+      header.classList.toggle('border-ink-700', scrolled);
+      header.classList.toggle('bg-transparent', !scrolled);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+</script>

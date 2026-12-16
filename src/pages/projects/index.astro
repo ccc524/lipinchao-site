@@ -1,0 +1,82 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ProjectCard from '../../components/ProjectCard.astro';
+
+const projects = (await getCollection('projects', ({ data }) => !data.draft)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+const categories = ['全部', '具身智能', '实时平台', '方案架构', '视觉算法', '大模型应用'];
+---
+
+<BaseLayout title="项目案例">
+  <section class="mx-auto max-w-6xl px-5 py-14">
+    <div class="max-w-3xl">
+      <div class="font-mono text-xs uppercase tracking-widest text-accent">PROJECTS & INTERACTIVE DEMOS</div>
+      <h1 class="mt-2 text-3xl font-bold text-fg sm:text-4xl">项目案例与可交互系统</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted">
+        全部项目均源自真实工程研发与商业交付（客户与敏感信息已做脱敏处理）。带有 <span class="text-accent">▶ 可交互</span> 标记的项目支持在网页内直接点击体验重构后的系统界面。
+      </p>
+    </div>
+
+    <!-- 分类筛选栏 -->
+    <div class="mt-8 flex flex-wrap gap-2" id="category-filters">
+      {
+        categories.map((cat, idx) => (
+          <button
+            type="button"
+            data-cat={cat}
+            class:list={[
+              'filter-btn rounded-full px-4 py-1.5 text-xs font-medium transition',
+              idx === 0
+                ? 'bg-accent text-ink-950'
+                : 'border border-ink-700 bg-ink-900 text-muted hover:border-accent/40 hover:text-fg',
+            ]}
+          >
+            {cat}
+          </button>
+        ))
+      }
+    </div>
+
+    <!-- 项目卡片网格 -->
+    <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" id="projects-grid">
+      {projects.map((project) => <ProjectCard project={project} />)}
+
+      <!-- 工作电脑后续资料预留卡 -->
+      <div class="flex flex-col justify-between rounded-2xl border border-dashed border-warn/40 bg-ink-900/50 p-6">
+        <div>
+          <span class="todo">【待补充 · 工作电脑资料】</span>
+          <h3 class="mt-4 text-lg font-semibold text-fg">更多在职核心项目预留位</h3>
+          <p class="mt-2 text-sm leading-relaxed text-muted">
+            后续从主力工作电脑提取补充的技术方案、算法实测、数字孪生或新机器人平台项目，只需在 <code class="font-mono text-xs text-fg">src/content/projects/</code> 新增一篇 Markdown 文件即可自动生成详情页与卡片。
+          </p>
+        </div>
+        <div class="mt-6 font-mono text-xs text-muted">Stage 3 · 持续扩充接口已就绪</div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const btns = document.querySelectorAll<HTMLButtonElement>('.filter-btn');
+  const cards = document.querySelectorAll<HTMLElement>('.project-card');
+  btns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat;
+      btns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('bg-accent', active);
+        b.classList.toggle('text-ink-950', active);
+        b.classList.toggle('bg-ink-900', !active);
+        b.classList.toggle('text-muted', !active);
+        b.classList.toggle('border', !active);
+        b.classList.toggle('border-ink-700', !active);
+      });
+      cards.forEach((card) => {
+        const match = cat === '全部' || card.dataset.category === cat;
+        card.style.display = match ? '' : 'none';
+      });
+    });
+  });
+</script>

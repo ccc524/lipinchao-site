@@ -1,0 +1,39 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { profile } from '../data/profile';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** 首页全屏 Hero 时让顶栏透明叠加 */
+  overlayHeader?: boolean;
+  /** 笔记正文使用白底长文排版 */
+  paper?: boolean;
+}
+
+const { title, description = `${profile.name} · ${profile.title} —— ${profile.tagline}`, overlayHeader = false, paper = false } = Astro.props;
+const fullTitle = title ? `${title} | ${profile.name}` : `${profile.name} · ${profile.title}`;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta name="theme-color" content="#0a0b0d" />
+    <title>{fullTitle}</title>
+  </head>
+  <body class:list={['min-h-screen flex flex-col', paper ? 'bg-paper text-zinc-800' : 'bg-ink-950']}>
+    <Header overlay={overlayHeader} paper={paper} />
+    <main class:list={['flex-1', !overlayHeader && 'pt-16']}>
+      <slot />
+    </main>
+    <Footer paper={paper} />
+  </body>
+</html>
