@@ -1,19 +1,35 @@
 ---
+import G1MujocoViewer from './demos/G1MujocoViewer';
+import FireCommandDemo from './demos/FireCommandDemo';
+import MultiRobotAdapterDemo from './demos/MultiRobotAdapterDemo';
+
 interface Props {
+  demoKey?: 'g1-mujoco' | 'fire-platform' | 'multi-robot-adapter';
   name: string;
   desc: string;
   stage: string;
 }
-const { name, desc, stage } = Astro.props;
+const { demoKey, name, desc, stage } = Astro.props;
 ---
 
-<section class="not-prose my-10 overflow-hidden rounded-xl border border-ink-700 bg-ink-900">
-  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-5 py-3 text-xs">
-    <span class="font-medium text-fg">{name}</span>
-    <span class="text-accent">{stage}</span>
-  </div>
-  <div class="stage-grid px-6 py-12 text-center">
-    <p class="mx-auto max-w-xl text-sm leading-relaxed text-muted">{desc}</p>
-    <p class="mt-4 text-xs text-muted/75">当前为演示舱预留区域，第二阶段在此直接运行可点击交互界面</p>
-  </div>
-</section>
+{
+  demoKey === 'fire-platform' ? (
+    <FireCommandDemo client:only="react" />
+  ) : demoKey === 'multi-robot-adapter' ? (
+    <MultiRobotAdapterDemo client:only="react" />
+  ) : demoKey === 'g1-mujoco' ? (
+    <div class="not-prose my-10">
+      <G1MujocoViewer client:only="react" enableWheelZoom={true} heightClass="h-[460px]" />
+    </div>
+  ) : (
+    <section class="not-prose my-10 overflow-hidden rounded-xl border border-ink-700 bg-ink-900">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-5 py-3 text-xs">
+        <span class="font-medium text-fg">{name}</span>
+        <span class="text-accent">{stage}</span>
+      </div>
+      <div class="stage-grid px-6 py-12 text-center">
+        <p class="mx-auto max-w-xl text-sm leading-relaxed text-muted">{desc}</p>
+      </div>
+    </section>
+  )
+}

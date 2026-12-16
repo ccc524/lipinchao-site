@@ -23,12 +23,14 @@ const { Content } = await render(project);
 ---
 
 <BaseLayout title={d.title} description={d.summary}>
-  <article class="mx-auto max-w-3xl px-6 py-14 md:py-18">
-    <a href="/projects" class="text-xs text-muted transition-colors hover:text-fg">
-      返回项目列表
-    </a>
+  <article class="mx-auto max-w-5xl px-6 py-14 md:py-18">
+    <div class="mx-auto max-w-3xl">
+      <a href="/projects" class="text-xs text-muted transition-colors hover:text-fg">
+        返回项目列表
+      </a>
+    </div>
 
-    <header class="mt-6 border-b border-ink-700 pb-8">
+    <header class="mx-auto mt-6 max-w-3xl border-b border-ink-700 pb-8">
       <h1 class="text-2xl font-bold leading-snug text-fg sm:text-3xl">{d.title}</h1>
       <p class="mt-3 text-[15px] leading-relaxed text-muted">{d.summary}</p>
 
@@ -72,15 +74,15 @@ const { Content } = await render(project);
       </div>
     </header>
 
-    {d.demo && <DemoSlot name={d.demo.name} desc={d.demo.desc} stage={d.demo.stage} />}
+    {d.demo && <DemoSlot demoKey={d.demo.key} name={d.demo.name} desc={d.demo.desc} stage={d.demo.stage} />}
 
     <div
-      class="prose prose-invert mt-10 max-w-none prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-10 prose-h2:text-xl prose-h3:text-base prose-p:text-zinc-300 prose-li:text-zinc-300 prose-strong:text-fg prose-code:rounded prose-code:bg-ink-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-ink-700 prose-pre:bg-ink-900"
+      class="prose prose-invert mx-auto mt-10 max-w-3xl prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-10 prose-h2:text-xl prose-h3:text-base prose-p:text-zinc-300 prose-li:text-zinc-300 prose-strong:text-fg prose-code:rounded prose-code:bg-ink-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-ink-700 prose-pre:bg-ink-900"
     >
       <Content />
     </div>
 
-    <nav class="mt-14 grid gap-6 border-t border-ink-700 pt-8 text-sm sm:grid-cols-2">
+    <nav class="mx-auto mt-14 grid max-w-3xl gap-6 border-t border-ink-700 pt-8 text-sm sm:grid-cols-2">
       {
         prev ? (
           <a href={`/projects/${prev.id}`} class="group block">

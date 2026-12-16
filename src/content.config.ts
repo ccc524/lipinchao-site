@@ -16,6 +16,7 @@ const projects = defineCollection({
     cover: z.string().optional(),
     demo: z
       .object({
+        key: z.enum(['g1-mujoco', 'fire-platform', 'multi-robot-adapter']).optional(),
         name: z.string(),
         desc: z.string(),
         stage: z.string(),
