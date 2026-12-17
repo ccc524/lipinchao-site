@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { coreStrengths, profile, skills, timeline, TODO } from '../data/profile';
+import { coreStrengths, profile, roleFitMatrix, skills, timeline, TODO } from '../data/profile';
 ---
 
 <BaseLayout title="个人简介">
@@ -45,15 +45,47 @@ import { coreStrengths, profile, skills, timeline, TODO } from '../data/profile'
       </div>
     </section>
 
-    <!-- 核心工程竞争力（直击 HR 与技术面试官的四维选人标准） -->
+    <!-- 核心工程竞争力（直击 HR 与技术面试官的五维选人标准） -->
     <section class="border-b border-ink-700 py-10">
-      <h2 class="text-lg font-semibold text-fg">核心工程优势</h2>
+      <h2 class="text-lg font-semibold text-fg">五维核心工程优势</h2>
       <div class="mt-6 grid gap-6 sm:grid-cols-2">
         {
-          coreStrengths.map((item) => (
-            <div class="border-l-2 border-accent/60 pl-4">
+          coreStrengths.map((item, idx) => (
+            <div
+              class:list={[
+                'border-l-2 border-accent/60 pl-4',
+                idx === coreStrengths.length - 1 && coreStrengths.length % 2 === 1
+                  ? 'sm:col-span-2'
+                  : '',
+              ]}
+            >
               <h3 class="text-sm font-semibold text-fg">{item.title}</h3>
               <p class="mt-1.5 text-xs leading-relaxed text-muted">{item.detail}</p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <!-- 三类技术岗位方向适配导览（方便不同业务线面试官快速对号查阅） -->
+    <section class="border-b border-ink-700 py-10">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold text-fg">岗位方向与代表项目映射</h2>
+        <a href="/projects" class="text-xs text-muted transition hover:text-accent">
+          前往项目库查看详页 →
+        </a>
+      </div>
+      <div class="mt-6 divide-y divide-ink-700/60">
+        {
+          roleFitMatrix.map((row) => (
+            <div class="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-12 sm:gap-6">
+              <div class="sm:col-span-4">
+                <div class="text-sm font-semibold text-fg">{row.role}</div>
+                <div class="mt-1 text-xs leading-relaxed text-muted">{row.focus}</div>
+              </div>
+              <div class="text-sm leading-relaxed text-zinc-300 sm:col-span-8">
+                {row.highlights}
+              </div>
             </div>
           ))
         }
@@ -79,7 +111,7 @@ import { coreStrengths, profile, skills, timeline, TODO } from '../data/profile'
       </div>
     </section>
 
-    <!-- 关键履历（倒序呈现最新高含金量项目） -->
+    <!-- 关键履历（倒序呈现截至 2026.12 的完整实战时间线） -->
     <section class="border-b border-ink-700 py-10">
       <h2 class="text-lg font-semibold text-fg">工作与技术演进履历</h2>
       <div class="mt-6 space-y-4">
