@@ -49,6 +49,7 @@ export default function G1MujocoViewer({
   const [slowMo, setSlowMo] = useState(false);
   const [camMode, setCamMode] = useState<CameraMode>('follow');
   const [activePad, setActivePad] = useState<string>('');
+  const [simSleeping, setSimSleeping] = useState(false);
 
   const [telemetry, setTelemetry] = useState({
     stateLabel: '平衡待命',
@@ -651,9 +652,40 @@ export default function G1MujocoViewer({
         let walkArmBlend = 0;
         let uiFrame = 0;
         let prevPelvisPos = new THREE.Vector3(0, 0, 0.755);
+        let inViewport = true;
+        let tabVisible = typeof document !== 'undefined' ? !document.hidden : true;
+        let loopRunning = false;
+
+        const updateSleepLoop = () => {
+          const shouldRun = !disposed && inViewport && tabVisible;
+          setSimSleeping(!shouldRun);
+          if (shouldRun && !loopRunning) {
+            loopRunning = true;
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(animate);
+          } else if (!shouldRun && loopRunning) {
+            loopRunning = false;
+            cancelAnimationFrame(rafId);
+          }
+        };
+
+        const sleepObserver = new IntersectionObserver(
+          (entries) => {
+            inViewport = entries.some((e) => e.isIntersecting);
+            updateSleepLoop();
+          },
+          { threshold: 0.02 },
+        );
+        if (wrapperRef.current) sleepObserver.observe(wrapperRef.current);
+
+        const onVisChange = () => {
+          tabVisible = !document.hidden;
+          updateSleepLoop();
+        };
+        document.addEventListener('visibilitychange', onVisChange);
 
         const animate = (now: number) => {
-          if (disposed || !renderer || !model || !data) return;
+          if (disposed || !loopRunning || !renderer || !model || !data) return;
           rafId = requestAnimationFrame(animate);
 
           // 热切换地形
@@ -893,7 +925,12 @@ export default function G1MujocoViewer({
           renderer.render(scene, camera);
         };
 
-        rafId = requestAnimationFrame(animate);
+        updateSleepLoop();
+
+        (container as any).__cleanupSleep = () => {
+          sleepObserver.disconnect();
+          document.removeEventListener('visibilitychange', onVisChange);
+        };
       } catch (err: any) {
         if (!disposed) {
           setStatus('error');
@@ -905,6 +942,7 @@ export default function G1MujocoViewer({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      (container as any)?.__cleanupSleep?.();
       resizeObs?.disconnect();
       controls?.dispose();
       renderer?.dispose();
@@ -922,6 +960,7 @@ export default function G1MujocoViewer({
   return (
     <div
       ref={wrapperRef}
+      data-sim-running={status === 'ready' && !simSleeping ? 'true' : 'false'}
       onMouseEnter={() => {
         hoveredRef.current = true;
       }}
@@ -947,7 +986,7 @@ export default function G1MujocoViewer({
         <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
           {status === 'ready' ? (
             <>
-              <span className="text-accent">{telemetry.stateLabel}</span>
+              <span className="text-accent">{simSleeping ? '后台省电休眠' : telemetry.stateLabel}</span>
               <span>{telemetry.speed} m/s</span>
               <span className="hidden sm:inline">高度 {telemetry.pelvisZ}m</span>
             </>

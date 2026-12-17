@@ -18,7 +18,14 @@ import { coreStrengths, profile, skills, timeline, TODO } from '../data/profile'
           </p>
         </div>
 
-        <div class="shrink-0">
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            id="copy-site-url-btn"
+            type="button"
+            class="inline-block rounded-lg border border-ink-600 px-3.5 py-2 text-xs text-fg transition hover:border-accent/60 hover:text-accent"
+          >
+            复制主页链接
+          </button>
           {
             profile.resumePdf ? (
               <a
@@ -130,3 +137,18 @@ import { coreStrengths, profile, skills, timeline, TODO } from '../data/profile'
     </section>
   </div>
 </BaseLayout>
+
+<script>
+  const copyBtn = document.getElementById('copy-site-url-btn');
+  copyBtn?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      copyBtn.textContent = '已复制主页链接';
+      setTimeout(() => {
+        copyBtn.textContent = '复制主页链接';
+      }, 1800);
+    } catch {
+      copyBtn.textContent = window.location.origin;
+    }
+  });
+</script>

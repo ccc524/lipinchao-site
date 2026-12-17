@@ -1,0 +1,66 @@
+{
+  "unit": "src/lib/lidar/voxel.ts",
+  "files": 1,
+  "fingerprint": "35f19aef457f7165",
+  "file_sha256": {
+    "src/lib/lidar/voxel.ts": "c994b6e84e167adf4302413ccd9ec6835c09ca98a98f61d922f34410020ba759"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 251,
+  "cases_hash": "08470ee9feae1d32",
+  "coverage": {
+    "lines": 93,
+    "reached": 91,
+    "files": [
+      {
+        "file": "src/lib/lidar/voxel.ts",
+        "lines": 93,
+        "reached": 91,
+        "missed": "39-40"
+      }
+    ]
+  },
+  "generated": 251,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/lib/lidar/voxel.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v26.15.0",
+    "v8": "14.6.202.34-node.58",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026e",
+    "cldr": "48.0",
+    "intl_locale": "zh-CN"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/lidar-voxel-rs",
+      "--messages",
+      "--inputs",
+      "rust/lidar-voxel-rs/inputs.jsonl"
+    ],
+    "cwd": "../.."
+  }
+}

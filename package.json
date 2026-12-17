@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "postbuild": "node scripts/precompress.mjs",
+    "build:wasm": "cargo build --manifest-path rust/lidar-voxel-rs/Cargo.toml --target wasm32-unknown-unknown --release && wasm-bindgen --target web --no-typescript --out-dir public/vendor/lidar_voxel rust/lidar-voxel-rs/target/wasm32-unknown-unknown/release/lidar_voxel_rs.wasm",
     "preview": "astro preview",
     "check": "astro check"
   },

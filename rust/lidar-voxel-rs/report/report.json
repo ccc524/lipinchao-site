@@ -1,0 +1,32 @@
+{
+  "schema": "rust-anything/report@1",
+  "at": "2026-12-17T03:16:38Z",
+  "port": "1c22631a5e7560d2",
+  "crate_name": "lidar-voxel-rs",
+  "unit": "src/lib/lidar/voxel.ts",
+  "language": "TypeScript/JavaScript",
+  "language_id": "ts",
+  "functions": [
+    "filterLidarPoints"
+  ],
+  "cases": 251,
+  "matched": 251,
+  "accepted": 0,
+  "comparison": "comparison: exact",
+  "speedup": 0.5535538628930168,
+  "bench": [
+    {
+      "fn": "filterLidarPoints",
+      "cases": 251,
+      "original_ns": 1654.2981600568683,
+      "rust_ns": 2988.504409328976,
+      "speedup": 0.5535538628930168
+    }
+  ],
+  "fallback_cases": 0,
+  "enabled": false,
+  "end_state": "bindings",
+  "machine": "x86_64, 12 cores, Windows",
+  "markdown": "E:\\top\\rust\\lidar-voxel-rs\\report\\REPORT.md",
+  "svg": "E:\\top\\rust\\lidar-voxel-rs\\report\\card.svg"
+}

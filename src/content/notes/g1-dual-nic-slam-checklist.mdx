@@ -1,9 +1,11 @@
 ---
 title: "人形机器人机载双网卡路由冲突、NoMachine 黑屏与 FAST-LIO 建图现场核验手册"
-summary: "汇总宇树 G1 等双足机器人在机载 Ubuntu / Jetson 系统联调中的网络分流、远程图形会话冲突、SDK2 编译网卡绑定及 RViz2 三维激光里程计现场三步生死核验。"
+summary: "汇总宇树 G1 等双足机器人在机载 Ubuntu / Jetson 系统联调中的网络分流、远程图形会话冲突、SDK2 编译网卡绑定、RViz2 三维激光里程计现场三步生死核验，以及基于 Rust → WebAssembly 的室内点云天花板裁剪与体素下采样交互实测。"
 date: "2026-01-15"
-tags: ["ROS2", "FAST-LIO", "宇树G1", "Linux网络", "激光SLAM"]
+tags: ["ROS2", "FAST-LIO", "宇树G1", "Rust/WASM", "激光SLAM"]
 ---
+
+import RustPointCloudBench from '../../components/demos/RustPointCloudBench';
 
 ## 一、机载系统两大高频连接故障秒修
 
@@ -50,7 +52,7 @@ sudo /etc/NX/nxserver --restart
 
 ---
 
-## 三、FAST-LIO 三维激光建图“三步生死核验”与导航选型
+## 三、FAST-LIO 三维激光建图“三步生死核验”与点云体素下采样实测
 
 现场扫图或联调 `Navigation2` 参数前，按顺序拉起 `robot_state_publisher` → `livox_ros2_driver` → `fast_lio`，在 `rviz2` 中将 **Fixed Frame** 设为 `odom`，用 2 分钟完成以下三步核验（未通过前严禁直接调导航参数）：
 
@@ -58,6 +60,12 @@ sudo /etc/NX/nxserver --restart
 2. **TF 树全链路连续性检查**：展开 RViz2 TF 树，确认 `odom -> base_link -> livox_frame` 连续在线、无高频闪烁或系统时钟/传感器硬件时钟未对齐导致的跳变警告。
 3. **5 米无回环直线往返归零**：沿走廊向前直行 5 米后倒退回起点，检查 `base_link` 是否收敛回原点厘米级误差范围内，且 Z 轴无明显抬头或下沉漂移。
 
+### 交互实测：Rust → WebAssembly 室内激光点云天花板裁剪与体素重心下采样
+
+在将三维激光点云投影为 `Navigation2` 二维占据栅格地图前，必须先裁除顶棚灯槽与地面杂散反光（`0.12 m ≤ z ≤ 2.10 m`），并对空间体素取重心、剔除单点飞点与动态行人残影。下方模块通过 `rust-anything` 工作流从 TypeScript 基准单元（`src/lib/lidar/voxel.ts`）一对一录制验证并移植为 **零 `unsafe`（`#![forbid(unsafe_code)]`）Rust → WebAssembly 模块**，可直接在浏览器中对比 6 万至 24 万点规模下的实测耗时与滤波压缩效果：
+
+<RustPointCloudBench client:visible />
+
 ### 点云后处理与 ROS2 2D 栅格建图选型结论
-- 离线三维点云导出后，使用 **CloudCompare** 裁剪天花板、滤除动态行人噪点并分割静态障碍物；
+- 离线大规模三维点云导出后，可结合 **CloudCompare** 或机载 C++/Rust 体素滤波管线裁剪天花板、滤除动态行人噪点并分割静态承重墙与立柱障碍物；
 - 在 ROS2 Foxy / Humble 环境下构建二维占据栅格地图并与 `Navigation2` 联动时，优先选用官方原生搭档 **`slam_toolbox`**（支持在线回环与大规模序列化地图加载，工程配置稳定性显著优于同环境下的 `Cartographer`）。

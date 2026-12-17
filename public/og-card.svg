@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#0E1013"/>
+  <rect x="40" y="40" width="1120" height="550" rx="20" fill="#15191E" stroke="#242A32" stroke-width="2"/>
+  <line x1="40" y1="450" x2="1160" y2="450" stroke="#242A32" stroke-width="1.5"/>
+  <text x="104" y="195" fill="#ECEFF3" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="64" font-weight="700">李品超</text>
+  <text x="104" y="262" fill="#4CC3A6" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="32" font-weight="500">具身智能与机器人平台工程师</text>
+  <text x="104" y="340" fill="#949CA8" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24">双足人形机器人真机 SLAM  ·  实时态势平台全栈上线  ·  百万级异构多机架构</text>
+  <text x="104" y="518" fill="#949CA8" font-family="JetBrains Mono, Consolas, monospace" font-size="21">ROS2 / FAST-LIO  |  MuJoCo WASM + LSTM RL  |  WebRTC / WSS  |  Rust WASM</text>
+  <circle cx="1015" cy="245" r="112" stroke="#4CC3A6" stroke-opacity="0.28" stroke-width="2" stroke-dasharray="6 6"/>
+  <circle cx="1015" cy="245" r="66" stroke="#4CC3A6" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="1015" cy="245" r="9" fill="#4CC3A6"/>
+</svg>
