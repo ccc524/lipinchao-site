@@ -18,51 +18,95 @@ const categories = ['全部', '具身智能', '实时平台', '方案架构', '�
       </p>
     </header>
 
-    <div class="mt-8 flex flex-wrap gap-2" id="category-filters">
-      {
-        categories.map((cat, idx) => (
-          <button
-            type="button"
-            data-cat={cat}
-            class:list={[
-              'filter-btn rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors',
-              idx === 0
-                ? 'bg-fg text-ink-950'
-                : 'border border-ink-700 text-muted hover:border-ink-600 hover:text-fg',
-            ]}
-          >
-            {cat}
-          </button>
-        ))
-      }
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap gap-2" id="category-filters">
+        {
+          categories.map((cat, idx) => (
+            <button
+              type="button"
+              data-cat={cat}
+              class:list={[
+                'filter-btn cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors',
+                idx === 0
+                  ? 'bg-fg text-ink-950'
+                  : 'border border-ink-700 text-muted hover:border-ink-600 hover:text-fg',
+              ]}
+            >
+              {cat}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="relative w-full sm:w-64">
+        <input
+          id="project-search-input"
+          type="search"
+          placeholder="检索技术栈（如 ROS2、MCP、Rust）"
+          aria-label="按技术关键词检索项目"
+          class="w-full rounded-md border border-ink-700 bg-ink-900/70 px-3 py-1.5 text-xs text-fg placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
+        />
+      </div>
     </div>
 
     <div class="mt-8" id="projects-list">
       {projects.map((project) => <ProjectCard project={project} />)}
     </div>
 
-    <p class="mt-8 text-xs text-muted">更多在职阶段项目资料持续整理补充中。</p>
+    <p id="projects-empty-tip" class="mt-8 hidden text-sm text-muted">
+      未匹配到包含该关键词的项目，请尝试更换搜索词或切换至“全部”分类。
+    </p>
+
+    <p id="projects-count-tip" class="mt-8 text-xs text-muted">
+      当前展示 {projects.length} / {projects.length} 个工程项目。
+    </p>
   </section>
 </BaseLayout>
 
 <script>
-  const btns = document.querySelectorAll<HTMLButtonElement>('.filter-btn');
-  const rows = document.querySelectorAll<HTMLElement>('.project-row');
-  btns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const cat = btn.dataset.cat;
-      btns.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle('bg-fg', active);
-        b.classList.toggle('text-ink-950', active);
-        b.classList.toggle('border', !active);
-        b.classList.toggle('border-ink-700', !active);
-        b.classList.toggle('text-muted', !active);
-      });
+  document.addEventListener('astro:page-load', () => {
+    const btns = Array.from(document.querySelectorAll<HTMLButtonElement>('.filter-btn'));
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.project-row'));
+    const searchInput = document.getElementById('project-search-input') as HTMLInputElement | null;
+    const emptyTip = document.getElementById('projects-empty-tip');
+    const countTip = document.getElementById('projects-count-tip');
+    if (btns.length === 0 || rows.length === 0) return;
+
+    let currentCat = '全部';
+    const total = rows.length;
+
+    const applyFilter = () => {
+      const q = (searchInput?.value || '').trim().toLowerCase();
+      let visibleCount = 0;
       rows.forEach((row) => {
-        const match = cat === '全部' || row.dataset.category === cat;
-        row.style.display = match ? '' : 'none';
+        const catOk = currentCat === '全部' || row.dataset.category === currentCat;
+        const hay = row.dataset.search || '';
+        const qOk = !q || q.split(/\s+/).every((kw) => hay.includes(kw));
+        const show = catOk && qOk;
+        row.style.display = show ? '' : 'none';
+        if (show) visibleCount++;
       });
+      if (emptyTip) emptyTip.classList.toggle('hidden', visibleCount > 0);
+      if (countTip) countTip.textContent = `当前展示 ${visibleCount} / ${total} 个工程项目。`;
+    };
+
+    btns.forEach((btn) => {
+      btn.onclick = () => {
+        currentCat = btn.dataset.cat || '全部';
+        btns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('bg-fg', active);
+          b.classList.toggle('text-ink-950', active);
+          b.classList.toggle('border', !active);
+          b.classList.toggle('border-ink-700', !active);
+          b.classList.toggle('text-muted', !active);
+        });
+        applyFilter();
+      };
     });
+
+    if (searchInput) {
+      searchInput.oninput = applyFilter;
+    }
   });
 </script>

@@ -327,6 +327,7 @@ function CuteMascotSvg({ waving = false }: { waving?: boolean }) {
 }
 
 export default function AiAssistantWidget({ paper = false }: Props) {
+  const [isPaper, setIsPaper] = useState(paper);
   const [open, setOpen] = useState(false);
   const [showBubble, setShowBubble] = useState(true);
   const [hoverMascot, setHoverMascot] = useState(false);
@@ -355,7 +356,16 @@ export default function AiAssistantWidget({ paper = false }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // 从 sessionStorage 恢复当前会话（跨页面跳转不丢聊天记录）
+  // 从 sessionStorage 恢复当前会话（跨页面跳转不丢聊天记录），并在 ClientRouter 切页时同步浅色/深色背景状态
+  useEffect(() => {
+    const syncTheme = () => {
+      setIsPaper(document.body.classList.contains('bg-paper'));
+    };
+    syncTheme();
+    document.addEventListener('astro:page-load', syncTheme);
+    return () => document.removeEventListener('astro:page-load', syncTheme);
+  }, []);
+
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY);
@@ -727,7 +737,7 @@ export default function AiAssistantWidget({ paper = false }: Props) {
         {showBubble && !open && (
           <div
             className={`pointer-events-auto relative mb-4 flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs shadow-lg backdrop-blur-md transition-all ${
-              paper
+              isPaper
                 ? 'border-zinc-200/90 bg-white/95 text-zinc-700 shadow-zinc-900/10'
                 : 'border-white/12 bg-[#171c22]/92 text-zinc-100 shadow-black/40'
             }`}
@@ -750,7 +760,7 @@ export default function AiAssistantWidget({ paper = false }: Props) {
             {/* 指向右侧萌宠的小尖角 */}
             <span
               className={`absolute -right-1.5 bottom-3 h-2.5 w-2.5 rotate-45 border-r border-t ${
-                paper ? 'border-zinc-200/90 bg-white/95' : 'border-white/12 bg-[#171c22]'
+                isPaper ? 'border-zinc-200/90 bg-white/95' : 'border-white/12 bg-[#171c22]'
               }`}
             />
           </div>

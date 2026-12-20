@@ -20,92 +20,211 @@ export async function getStaticPaths() {
 
 const { project, prev, next } = Astro.props;
 const d = project.data;
-const { Content } = await render(project);
+const { Content, headings } = await render(project);
+const tocHeadings = headings.filter((h) => h.depth === 2);
 ---
 
 <BaseLayout title={d.title} description={d.summary}>
-  <article class="mx-auto max-w-5xl px-6 py-14 md:py-18">
-    <div class="mx-auto max-w-3xl">
-      <a href={withBase('/projects')} class="text-xs text-muted transition-colors hover:text-fg">
-        返回项目列表
-      </a>
-    </div>
+  <!-- 顶部极细阅读进度指示线 -->
+  <div class="fixed inset-x-0 top-16 z-40 h-[2px] bg-transparent pointer-events-none">
+    <div id="reading-progress-bar" class="h-full w-0 bg-accent transition-[width] duration-75" />
+  </div>
 
-    <header class="mx-auto mt-6 max-w-3xl border-b border-ink-700 pb-8">
-      <h1 class="text-2xl font-bold leading-snug text-fg sm:text-3xl">{d.title}</h1>
-      <p class="mt-3 text-[15px] leading-relaxed text-muted">{d.summary}</p>
+  <article class="mx-auto max-w-6xl px-6 py-14 md:py-18">
+    <div class="xl:grid xl:grid-cols-12 xl:gap-10">
+      <div class="xl:col-span-9">
+        <div class="mx-auto max-w-3xl">
+          <a href={withBase('/projects')} class="text-xs text-muted transition-colors hover:text-fg">
+            ← 返回项目列表
+          </a>
+        </div>
 
-      <!-- 结构化工程信息栏 -->
-      <dl class="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-ink-700/80 pt-6 text-xs sm:grid-cols-3">
-        <div>
-          <dt class="text-muted">项目周期</dt>
-          <dd class="mt-1 font-mono text-fg">{d.period}</dd>
-        </div>
-        <div>
-          <dt class="text-muted">承担角色</dt>
-          <dd class="mt-1 text-fg">{d.role}</dd>
-        </div>
-        <div class="col-span-2 sm:col-span-1">
-          <dt class="text-muted">技术领域</dt>
-          <dd class="mt-1 text-fg">{d.category}</dd>
-        </div>
-      </dl>
+        <header class="mx-auto mt-6 max-w-3xl border-b border-ink-700 pb-8">
+          <h1 class="text-2xl font-bold leading-snug text-fg sm:text-3xl">{d.title}</h1>
+          <p class="mt-3 text-[15px] leading-relaxed text-muted">{d.summary}</p>
 
-      {
-        d.metrics.length > 0 && (
-          <dl class="mt-5 grid grid-cols-2 gap-4 border-t border-ink-700/80 pt-5 sm:grid-cols-4">
-            {d.metrics.map((m) => (
-              <div>
-                <dt class="text-xs text-muted">{m.label}</dt>
-                <dd class="mt-1 font-mono text-sm font-medium text-accent">{m.value}</dd>
-              </div>
-            ))}
+          <!-- 结构化工程信息栏 -->
+          <dl class="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-ink-700/80 pt-6 text-xs sm:grid-cols-3">
+            <div>
+              <dt class="text-muted">项目周期</dt>
+              <dd class="mt-1 font-mono text-fg">{d.period}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">承担角色</dt>
+              <dd class="mt-1 text-fg">{d.role}</dd>
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <dt class="text-muted">技术领域</dt>
+              <dd class="mt-1 text-fg">{d.category}</dd>
+            </div>
           </dl>
-        )
-      }
 
-      <div class="mt-5 flex flex-wrap gap-2 pt-1">
-        {
-          d.tags.map((t) => (
-            <span class="rounded border border-ink-700 bg-ink-900 px-2.5 py-0.5 font-mono text-xs text-muted">
-              {t}
-            </span>
-          ))
-        }
+          {
+            d.metrics.length > 0 && (
+              <dl class="mt-5 grid grid-cols-2 gap-4 border-t border-ink-700/80 pt-5 sm:grid-cols-4">
+                {d.metrics.map((m) => (
+                  <div>
+                    <dt class="text-xs text-muted">{m.label}</dt>
+                    <dd class="mt-1 font-mono text-sm font-medium text-accent">{m.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )
+          }
+
+          <div class="mt-5 flex flex-wrap gap-2 pt-1">
+            {
+              d.tags.map((t) => (
+                <span class="rounded border border-ink-700 bg-ink-900 px-2.5 py-0.5 font-mono text-xs text-muted">
+                  {t}
+                </span>
+              ))
+            }
+          </div>
+        </header>
+
+        {d.demo && <DemoSlot demoKey={d.demo.key} name={d.demo.name} desc={d.demo.desc} stage={d.demo.stage} />}
+
+        <div
+          id="project-prose"
+          class="prose prose-invert mx-auto mt-10 max-w-3xl prose-headings:scroll-mt-24 prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-10 prose-h2:text-xl prose-h3:text-base prose-p:text-zinc-300 prose-li:text-zinc-300 prose-strong:text-fg prose-code:rounded prose-code:bg-ink-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:relative prose-pre:border prose-pre:border-ink-700 prose-pre:bg-ink-900"
+        >
+          <Content />
+        </div>
+
+        <nav class="mx-auto mt-14 grid max-w-3xl gap-6 border-t border-ink-700 pt-8 text-sm sm:grid-cols-2">
+          {
+            prev ? (
+              <a href={withBase(`/projects/${prev.id}`)} class="group block">
+                <span class="text-xs text-muted">上一篇</span>
+                <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
+                  {prev.data.title}
+                </span>
+              </a>
+            ) : (
+              <div />
+            )
+          }
+          {
+            next && (
+              <a href={withBase(`/projects/${next.id}`)} class="group block sm:text-right">
+                <span class="text-xs text-muted">下一篇</span>
+                <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
+                  {next.data.title}
+                </span>
+              </a>
+            )
+          }
+        </nav>
       </div>
-    </header>
 
-    {d.demo && <DemoSlot demoKey={d.demo.key} name={d.demo.name} desc={d.demo.desc} stage={d.demo.stage} />}
-
-    <div
-      class="prose prose-invert mx-auto mt-10 max-w-3xl prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-10 prose-h2:text-xl prose-h3:text-base prose-p:text-zinc-300 prose-li:text-zinc-300 prose-strong:text-fg prose-code:rounded prose-code:bg-ink-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-ink-700 prose-pre:bg-ink-900"
-    >
-      <Content />
+      {
+        tocHeadings.length >= 2 && (
+          <aside class="hidden xl:col-span-3 xl:block">
+            <div class="sticky top-28 border-l border-ink-700/80 pl-4">
+              <div class="text-xs font-semibold text-fg">章节导航</div>
+              <ul class="mt-3 space-y-2 text-xs leading-snug" id="project-toc-list">
+                {tocHeadings.map((h) => (
+                  <li>
+                    <a
+                      href={`#${h.slug}`}
+                      data-toc-slug={h.slug}
+                      class="toc-link block text-muted transition-colors hover:text-fg"
+                    >
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <button
+                id="back-to-top-btn"
+                type="button"
+                class="mt-5 cursor-pointer text-[11px] text-muted transition-colors hover:text-accent"
+              >
+                ↑ 返回顶部
+              </button>
+            </div>
+          </aside>
+        )
+      }
     </div>
-
-    <nav class="mx-auto mt-14 grid max-w-3xl gap-6 border-t border-ink-700 pt-8 text-sm sm:grid-cols-2">
-      {
-        prev ? (
-          <a href={withBase(`/projects/${prev.id}`)} class="group block">
-            <span class="text-xs text-muted">上一篇</span>
-            <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
-              {prev.data.title}
-            </span>
-          </a>
-        ) : (
-          <div />
-        )
-      }
-      {
-        next && (
-          <a href={withBase(`/projects/${next.id}`)} class="group block sm:text-right">
-            <span class="text-xs text-muted">下一篇</span>
-            <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
-              {next.data.title}
-            </span>
-          </a>
-        )
-      }
-    </nav>
   </article>
 </BaseLayout>
+
+<script>
+  let cleanupDetailPage: (() => void) | null = null;
+
+  document.addEventListener('astro:page-load', () => {
+    if (cleanupDetailPage) {
+      cleanupDetailPage();
+      cleanupDetailPage = null;
+    }
+
+    const prose = document.getElementById('project-prose');
+    if (!prose) return;
+
+    // 1. 为代码块自动挂载极简“复制”按钮
+    prose.querySelectorAll('pre').forEach((pre) => {
+      if (pre.querySelector('.code-copy-btn')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '复制';
+      btn.className =
+        'code-copy-btn absolute right-2.5 top-2.5 cursor-pointer rounded border border-ink-600 bg-ink-800/90 px-2 py-0.5 font-sans text-[11px] text-muted transition hover:border-accent/60 hover:text-fg';
+      btn.onclick = async () => {
+        const code = pre.querySelector('code')?.innerText || pre.innerText;
+        try {
+          await navigator.clipboard.writeText(code.trim());
+          btn.textContent = '已复制';
+          setTimeout(() => {
+            btn.textContent = '复制';
+          }, 1500);
+        } catch {
+          // ignore
+        }
+      };
+      pre.appendChild(btn);
+    });
+
+    // 2. 章节滚动高亮与顶部进度条
+    const bar = document.getElementById('reading-progress-bar');
+    const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc-link'));
+    const h2Els = tocLinks
+      .map((a) => document.getElementById(a.dataset.tocSlug || ''))
+      .filter((el): el is HTMLElement => Boolean(el));
+
+    const onScroll = () => {
+      const docEl = document.documentElement;
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+      const ratio = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
+      if (bar) bar.style.width = `${ratio}%`;
+
+      if (h2Els.length > 0) {
+        let activeSlug = h2Els[0].id;
+        for (const h of h2Els) {
+          if (h.getBoundingClientRect().top <= 130) {
+            activeSlug = h.id;
+          }
+        }
+        tocLinks.forEach((a) => {
+          const active = a.dataset.tocSlug === activeSlug;
+          a.classList.toggle('text-accent', active);
+          a.classList.toggle('font-medium', active);
+          a.classList.toggle('text-muted', !active);
+        });
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    const topBtn = document.getElementById('back-to-top-btn');
+    if (topBtn) {
+      topBtn.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    cleanupDetailPage = () => {
+      window.removeEventListener('scroll', onScroll);
+    };
+  });
+</script>

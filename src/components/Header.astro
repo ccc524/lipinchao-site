@@ -81,7 +81,11 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
 </header>
 
 <script>
-  const btn = document.getElementById('menu-btn');
-  const menu = document.getElementById('mobile-menu');
-  btn?.addEventListener('click', () => menu?.classList.toggle('hidden'));
+  document.addEventListener('astro:page-load', () => {
+    const btn = document.getElementById('menu-btn');
+    const menu = document.getElementById('mobile-menu');
+    if (btn && menu) {
+      btn.onclick = () => menu.classList.toggle('hidden');
+    }
+  });
 </script>

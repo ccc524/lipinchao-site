@@ -7,11 +7,13 @@ interface Props {
 }
 const { project } = Astro.props;
 const d = project.data;
+const searchIndex = `${d.title} ${d.summary} ${d.category} ${d.role} ${d.tags.join(' ')}`.toLowerCase();
 ---
 
 <a
   href={withBase(`/projects/${project.id}`)}
   data-category={d.category}
+  data-search={searchIndex}
   class="project-row group block border-b border-ink-700/80 py-7 transition-colors first:border-t hover:bg-ink-900/45 sm:px-3"
 >
   <div class="grid gap-3 md:grid-cols-12 md:items-baseline">

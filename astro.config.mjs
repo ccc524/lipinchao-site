@@ -12,9 +12,32 @@ const siteOrigin = (process.env.SITE_ORIGIN || 'https://soulmaker.cc').trim().re
 export default defineConfig({
   site: siteOrigin,
   base: normalizedBase,
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: 'hover',
+  },
   integrations: [react(), mdx()],
   vite: {
     plugins: [tailwindcss()],
+    build: {
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'three-vendor',
+                test: /node_modules[\\/]three/,
+              },
+              {
+                name: 'react-vendor',
+                test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       proxy: {
         [`${normalizedBase === '/' ? '' : normalizedBase}/api`]: {

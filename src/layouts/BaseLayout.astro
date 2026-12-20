@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import AiAssistantWidget from '../components/AiAssistantWidget';
@@ -10,14 +11,37 @@ interface Props {
   title?: string;
   description?: string;
   paper?: boolean;
+  preloadG1?: boolean;
 }
 
 const {
   title,
   description = `${profile.name}，${profile.title}`,
   paper = false,
+  preloadG1 = false,
 } = Astro.props;
 const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — ${profile.title}`;
+const siteBase = Astro.site || new URL('https://soulmaker.cc');
+const canonicalUrl = new URL(Astro.url.pathname, siteBase).href;
+
+const mjJsHref = withBase('/vendor/mujoco.js');
+const mjWasmHref = withBase('/vendor/mujoco.wasm');
+const g1PackHref = withBase('/models/unitree_g1/g1_slim.pack');
+const g1PolicyHref = withBase('/models/unitree_g1/g1_policy.bin');
+
+const personJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: profile.name,
+  jobTitle: profile.title,
+  url: new URL(withBase('/'), siteBase).href,
+  email: `mailto:${profile.contact.email}`,
+  sameAs: [profile.contact.github],
+  alumniOf: {
+    '@type': 'CollegeOrUniversity',
+    name: profile.education.school,
+  },
+});
 ---
 
 <!doctype html>
@@ -26,15 +50,39 @@ const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — 
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="sitemap" href={withBase('/sitemap.xml')} />
     <meta name="description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL(withBase('/og-card.svg'), Astro.site || 'https://soulmaker.cc').href} />
+    <meta property="og:image" content={new URL(withBase('/og-card.svg'), siteBase).href} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0e1013" />
     <title>{fullTitle}</title>
+    <script type="application/ld+json" set:html={personJsonLd} />
+    <ClientRouter fallback="swap" />
+    {
+      preloadG1 && (
+        <>
+          <link rel="modulepreload" href={mjJsHref} />
+          <script
+            is:inline
+            define:vars={{ mjWasmHref, g1PackHref, g1PolicyHref }}
+          >
+            if (!window.__g1Preload) {
+              window.__g1Preload = {
+                wasm: fetch(mjWasmHref),
+                pack: fetch(g1PackHref),
+                policy: fetch(g1PolicyHref),
+              };
+            }
+          </script>
+        </>
+      )
+    }
   </head>
   <body class:list={['min-h-screen flex flex-col', paper ? 'bg-paper text-zinc-800' : 'bg-ink-950 text-fg']}>
     <Header paper={paper} />
@@ -42,6 +90,6 @@ const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — 
       <slot />
     </main>
     <Footer paper={paper} />
-    <AiAssistantWidget client:idle paper={paper} />
+    <AiAssistantWidget client:load transition:persist="ai-assistant" paper={paper} />
   </body>
 </html>

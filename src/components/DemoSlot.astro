@@ -14,11 +14,11 @@ const { demoKey, name, desc, stage } = Astro.props;
 
 {
   demoKey === 'fire-platform' ? (
-    <FireCommandDemo client:only="react" />
+    <FireCommandDemo client:visible />
   ) : demoKey === 'multi-robot-adapter' ? (
-    <MultiRobotAdapterDemo client:only="react" />
+    <MultiRobotAdapterDemo client:visible />
   ) : demoKey === 'g1-mujoco' ? (
-    <div class="not-prose my-10">
+    <div class="not-prose my-10 min-h-[540px]">
       <G1MujocoViewer client:only="react" variant="workbench" enableWheelZoom={true} heightClass="h-[460px]" />
     </div>
   ) : (

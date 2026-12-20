@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://soulmaker.cc/me/sitemap.xml

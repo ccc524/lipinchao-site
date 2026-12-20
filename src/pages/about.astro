@@ -259,54 +259,69 @@ const homePath = BASE ? `${BASE}/` : '/';
 </BaseLayout>
 
 <script>
-  const copyBtn = document.getElementById('copy-site-url-btn');
-  copyBtn?.addEventListener('click', async () => {
-    const homePath = copyBtn.getAttribute('data-home-path') || '/';
-    const targetUrl = new URL(homePath, window.location.origin).href;
-    try {
-      await navigator.clipboard.writeText(targetUrl);
-      copyBtn.textContent = '已复制主页链接';
-      setTimeout(() => {
-        copyBtn.textContent = '复制主页链接';
-      }, 1800);
-    } catch {
-      copyBtn.textContent = targetUrl;
+  document.addEventListener('astro:page-load', () => {
+    const copyBtn = document.getElementById('copy-site-url-btn');
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        const homePath = copyBtn.getAttribute('data-home-path') || '/';
+        const targetUrl = new URL(homePath, window.location.origin).href;
+        try {
+          await navigator.clipboard.writeText(targetUrl);
+          copyBtn.textContent = '已复制主页链接';
+          setTimeout(() => {
+            copyBtn.textContent = '复制主页链接';
+          }, 1800);
+        } catch {
+          copyBtn.textContent = targetUrl;
+        }
+      };
+    }
+
+    const copyEmailBtn = document.getElementById('copy-email-btn');
+    if (copyEmailBtn) {
+      copyEmailBtn.onclick = async () => {
+        const email = copyEmailBtn.getAttribute('data-email') || '';
+        if (!email) return;
+        try {
+          await navigator.clipboard.writeText(email);
+          copyEmailBtn.textContent = '已复制';
+          setTimeout(() => {
+            copyEmailBtn.textContent = '复制';
+          }, 1600);
+        } catch {
+          // ignore
+        }
+      };
+    }
+
+    const openQrBtn = document.getElementById('open-wechat-qr-btn');
+    const closeQrBtn = document.getElementById('close-wechat-qr-btn');
+    const qrModal = document.getElementById('wechat-qr-modal');
+
+    const hideModal = () => {
+      qrModal?.classList.add('hidden');
+      qrModal?.classList.remove('flex');
+    };
+
+    if (openQrBtn) {
+      openQrBtn.onclick = () => {
+        qrModal?.classList.remove('hidden');
+        qrModal?.classList.add('flex');
+      };
+    }
+    if (closeQrBtn) closeQrBtn.onclick = hideModal;
+    if (qrModal) {
+      qrModal.onclick = (e) => {
+        if (e.target === qrModal) hideModal();
+      };
     }
   });
 
-  const copyEmailBtn = document.getElementById('copy-email-btn');
-  copyEmailBtn?.addEventListener('click', async () => {
-    const email = copyEmailBtn.getAttribute('data-email') || '';
-    if (!email) return;
-    try {
-      await navigator.clipboard.writeText(email);
-      copyEmailBtn.textContent = '已复制';
-      setTimeout(() => {
-        copyEmailBtn.textContent = '复制';
-      }, 1600);
-    } catch {
-      // ignore
-    }
-  });
-
-  const openQrBtn = document.getElementById('open-wechat-qr-btn');
-  const closeQrBtn = document.getElementById('close-wechat-qr-btn');
-  const qrModal = document.getElementById('wechat-qr-modal');
-
-  const hideModal = () => {
-    qrModal?.classList.add('hidden');
-    qrModal?.classList.remove('flex');
-  };
-
-  openQrBtn?.addEventListener('click', () => {
-    qrModal?.classList.remove('hidden');
-    qrModal?.classList.add('flex');
-  });
-  closeQrBtn?.addEventListener('click', hideModal);
-  qrModal?.addEventListener('click', (e) => {
-    if (e.target === qrModal) hideModal();
-  });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') hideModal();
+    if (e.key === 'Escape') {
+      const qrModal = document.getElementById('wechat-qr-modal');
+      qrModal?.classList.add('hidden');
+      qrModal?.classList.remove('flex');
+    }
   });
 </script>
