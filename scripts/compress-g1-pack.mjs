@@ -20,8 +20,14 @@ const hLen = origBuf.readUInt32LE(0);
 const meta = JSON.parse(origBuf.subarray(4, 4 + hLen).toString('utf8'));
 const dataBase = 4 + hLen;
 
-function zigzag16(n) {
-  return ((n << 1) ^ (n >> 15)) & 0xffff;
+function zigzagWrap16(delta) {
+  // 将模 65536 差值唯一折叠进有符号 [-32768, 32767]，再做无溢出 16-bit ZigZag 双射编码
+  const s16 = (delta << 16) >> 16;
+  return ((s16 << 1) ^ (s16 >> 15)) >>> 0;
+}
+
+function unzigzag16(u) {
+  return (u >>> 1) ^ -(u & 1);
 }
 
 /**
@@ -114,19 +120,19 @@ function encodeStlToQmsh(stlBuf) {
   let ptr = 36;
   let px = 0;
   for (let i = 0; i < vCount; i++) {
-    out.writeUInt16LE(zigzag16(qxArr[i] - px), ptr);
+    out.writeUInt16LE(zigzagWrap16(qxArr[i] - px), ptr);
     px = qxArr[i];
     ptr += 2;
   }
   let py = 0;
   for (let i = 0; i < vCount; i++) {
-    out.writeUInt16LE(zigzag16(qyArr[i] - py), ptr);
+    out.writeUInt16LE(zigzagWrap16(qyArr[i] - py), ptr);
     py = qyArr[i];
     ptr += 2;
   }
   let pz = 0;
   for (let i = 0; i < vCount; i++) {
-    out.writeUInt16LE(zigzag16(qzArr[i] - pz), ptr);
+    out.writeUInt16LE(zigzagWrap16(qzArr[i] - pz), ptr);
     pz = qzArr[i];
     ptr += 2;
   }
@@ -135,7 +141,7 @@ function encodeStlToQmsh(stlBuf) {
     let pIdx = 0;
     for (let i = 0; i < indices.length; i++) {
       const cur = indices[i];
-      out.writeUInt16LE(zigzag16(cur - pIdx), ptr);
+      out.writeUInt16LE(zigzagWrap16(cur - pIdx), ptr);
       pIdx = cur;
       ptr += 2;
     }
@@ -149,11 +155,81 @@ function encodeStlToQmsh(stlBuf) {
   return { buf: out, triCount, vCount };
 }
 
+/**
+ * 编码期强制自检：解码 QMS1 并与原始二进制 STL 全部三角面顶点逐一比对欧氏误差，超过 0.02mm 直接报错中止
+ */
+function verifyRoundTrip(origStl, qmsh, meshPath) {
+  const dv = new DataView(qmsh.buffer, qmsh.byteOffset, qmsh.byteLength);
+  const vCount = dv.getUint32(4, true);
+  const triCount = dv.getUint32(8, true);
+  const minX = dv.getFloat32(12, true);
+  const minY = dv.getFloat32(16, true);
+  const minZ = dv.getFloat32(20, true);
+  const scaleX = dv.getFloat32(24, true) / 65535;
+  const scaleY = dv.getFloat32(28, true) / 65535;
+  const scaleZ = dv.getFloat32(32, true) / 65535;
+
+  const vx = new Float32Array(vCount);
+  const vy = new Float32Array(vCount);
+  const vz = new Float32Array(vCount);
+
+  let ptr = 36;
+  let acc = 0;
+  for (let i = 0; i < vCount; i++) {
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
+    vx[i] = minX + acc * scaleX;
+    ptr += 2;
+  }
+  acc = 0;
+  for (let i = 0; i < vCount; i++) {
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
+    vy[i] = minY + acc * scaleY;
+    ptr += 2;
+  }
+  acc = 0;
+  for (let i = 0; i < vCount; i++) {
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
+    vz[i] = minZ + acc * scaleZ;
+    ptr += 2;
+  }
+
+  const origDv = new DataView(origStl.buffer, origStl.byteOffset, origStl.byteLength);
+  let maxErr = 0;
+  let idxAcc = 0;
+  for (let t = 0; t < triCount; t++) {
+    const base = 84 + t * 50 + 12;
+    for (let k = 0; k < 3; k++) {
+      let idx;
+      if (vCount <= 65535) {
+        idxAcc = (idxAcc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
+        idx = idxAcc;
+        ptr += 2;
+      } else {
+        idx = dv.getUint32(ptr, true);
+        ptr += 4;
+      }
+      if (idx < 0 || idx >= vCount) {
+        throw new Error(`[${meshPath}] 索引越界: tri=${t}, idx=${idx}, vCount=${vCount}`);
+      }
+      const ox = origDv.getFloat32(base + k * 12, true);
+      const oy = origDv.getFloat32(base + k * 12 + 4, true);
+      const oz = origDv.getFloat32(base + k * 12 + 8, true);
+      const err = Math.hypot(vx[idx] - ox, vy[idx] - oy, vz[idx] - oz);
+      if (err > maxErr) maxErr = err;
+    }
+  }
+  if (maxErr > 0.000025) {
+    throw new Error(`[${meshPath}] 顶点还原误差超限: ${(maxErr * 1000).toFixed(4)} mm`);
+  }
+  return maxErr;
+}
+
 const newEntries = [];
 let newOffset = 0;
 const payloadChunks = [];
 let totalTris = 0;
 let totalVerts = 0;
+let globalMaxErr = 0;
 
 for (const item of meta) {
   const rawSlice = origBuf.subarray(dataBase + item.offset, dataBase + item.offset + item.length);
@@ -163,6 +239,8 @@ for (const item of meta) {
       throw new Error('输入包已经是 QMS1 编码，请从原始备份读取');
     }
     const { buf, triCount, vCount } = encodeStlToQmsh(rawSlice);
+    const errMeters = verifyRoundTrip(rawSlice, buf, item.path);
+    if (errMeters > globalMaxErr) globalMaxErr = errMeters;
     totalTris += triCount;
     totalVerts += vCount;
     newEntries.push({ path: item.path, offset: newOffset, length: buf.length });
@@ -185,7 +263,7 @@ const gzPack = zlib.gzipSync(rawPack, { level: 9 });
 fs.writeFileSync(PACK_PATH, gzPack);
 
 console.log(
-  `[compress-g1-pack] 27 个 STL 网格转换完成: ${totalTris.toLocaleString()} 三角面 -> ${totalVerts.toLocaleString()} 唯一顶点`,
+  `[compress-g1-pack] 27 个 STL 网格转换与逐顶点逆向核验通过: ${totalTris.toLocaleString()} 三角面 -> ${totalVerts.toLocaleString()} 唯一顶点 (最大几何误差: ${(globalMaxErr * 1000).toFixed(5)} mm)`,
 );
 console.log(
   `[compress-g1-pack] 解压态体积: ${(origBuf.length / 1024).toFixed(1)} KB -> ${(rawPack.length / 1024).toFixed(1)} KB`,

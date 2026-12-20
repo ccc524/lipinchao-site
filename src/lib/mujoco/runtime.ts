@@ -83,13 +83,12 @@ async function gunzipIfNeeded(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 function unzigzag16(u: number): number {
-  const v = (u >>> 1) ^ -(u & 1);
-  return (v << 16) >> 16;
+  return (u >>> 1) ^ -(u & 1);
 }
 
 /**
- * 将 QMS1 (16-bit 包围盒量化 + 顶点去重索引 + 差分编码) 还原为标准二进制 STL 字节流。
- * 150,613 个三角面在浏览器端解码耗时 < 4ms，使网络传输体积由 3.29MB 降至 730KB (-77.8%)。
+ * 将 QMS1 (16-bit 包围盒量化 + 顶点去重索引 + 模 65536 双射差分编码) 还原为标准二进制 STL 字节流。
+ * 150,613 个三角面在浏览器端解码耗时 < 4ms，使网络传输体积由 3.29MB 降至 ~730KB (-77.8%)。
  */
 function decodeQmshToStl(qmsh: Uint8Array): Uint8Array {
   const dv = new DataView(qmsh.buffer, qmsh.byteOffset, qmsh.byteLength);
@@ -109,19 +108,19 @@ function decodeQmshToStl(qmsh: Uint8Array): Uint8Array {
   let ptr = 36;
   let acc = 0;
   for (let i = 0; i < vCount; i++) {
-    acc += unzigzag16(dv.getUint16(ptr, true));
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
     vx[i] = minX + acc * scaleX;
     ptr += 2;
   }
   acc = 0;
   for (let i = 0; i < vCount; i++) {
-    acc += unzigzag16(dv.getUint16(ptr, true));
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
     vy[i] = minY + acc * scaleY;
     ptr += 2;
   }
   acc = 0;
   for (let i = 0; i < vCount; i++) {
-    acc += unzigzag16(dv.getUint16(ptr, true));
+    acc = (acc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
     vz[i] = minZ + acc * scaleZ;
     ptr += 2;
   }
@@ -137,7 +136,7 @@ function decodeQmshToStl(qmsh: Uint8Array): Uint8Array {
       // 跳过 12 字节法向量 (保持 0，MuJoCo 与 Three.js 均按顶点重新计算精确法线)
       let vOff = outOff + 12;
       for (let k = 0; k < 3; k++) {
-        idxAcc += unzigzag16(dv.getUint16(ptr, true));
+        idxAcc = (idxAcc + unzigzag16(dv.getUint16(ptr, true))) & 0xffff;
         ptr += 2;
         outDv.setFloat32(vOff, vx[idxAcc], true);
         outDv.setFloat32(vOff + 4, vy[idxAcc], true);
@@ -221,7 +220,7 @@ export function loadG1RuntimeAndAssets(
           'wasm',
         ),
         fetchWithProgress(
-          withBase('/models/unitree_g1/g1_slim.pack'),
+          withBase('/models/unitree_g1/g1_slim.pack?v=2'),
           747_800,
           (r) => {
             packRatio = r;
