@@ -69,7 +69,13 @@ nice -n 10 env NODE_OPTIONS="--max-old-space-size=512" SITE_BASE="$SITE_BASE" SI
 
 TS="$(date +%Y%m%d_%H%M%S)"
 NEW_RELEASE="$RELEASES_DIR/${TS}_${SHORT_SHA}"
-cp -a "$REPO_DIR/dist" "$NEW_RELEASE"
+CLEAN_BASE="${SITE_BASE%/}"
+if [[ -z "$CLEAN_BASE" ]]; then
+  cp -a "$REPO_DIR/dist" "$NEW_RELEASE"
+else
+  mkdir -p "$(dirname "${NEW_RELEASE}${CLEAN_BASE}")"
+  cp -a "$REPO_DIR/dist" "${NEW_RELEASE}${CLEAN_BASE}"
+fi
 
 echo "[deploy] 4/5 原子软链接切换静态目录 -> $(basename "$NEW_RELEASE")..."
 ln -sfn "$NEW_RELEASE" "${CURRENT_LINK}.tmp"
