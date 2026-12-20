@@ -72,13 +72,17 @@ const personJsonLd = JSON.stringify({
             is:inline
             define:vars={{ mjWasmHref, g1PackHref, g1PolicyHref }}
           >
-            if (!window.__g1Preload) {
-              window.__g1Preload = {
-                wasm: fetch(mjWasmHref),
-                pack: fetch(g1PackHref),
-                policy: fetch(g1PolicyHref),
-              };
-            }
+            requestAnimationFrame(() => {
+              setTimeout(() => {
+                if (!window.__g1Preload) {
+                  window.__g1Preload = {
+                    wasm: fetch(mjWasmHref, { priority: 'low' }),
+                    pack: fetch(g1PackHref, { priority: 'low' }),
+                    policy: fetch(g1PolicyHref, { priority: 'low' }),
+                  };
+                }
+              }, 0);
+            });
           </script>
         </>
       )
@@ -90,6 +94,6 @@ const personJsonLd = JSON.stringify({
       <slot />
     </main>
     <Footer paper={paper} />
-    <AiAssistantWidget client:load transition:persist="ai-assistant" paper={paper} />
+    <AiAssistantWidget client:idle transition:persist="ai-assistant" paper={paper} />
   </body>
 </html>
