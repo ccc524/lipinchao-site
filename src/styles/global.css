@@ -52,3 +52,43 @@ body {
   padding-bottom: 1px;
   font-size: 0.9em;
 }
+
+/* AI 萌宠玩偶轻盈微动效 */
+@keyframes mascot-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes mascot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+@keyframes mascot-tail {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(10deg); }
+}
+
+.mascot-float {
+  animation: mascot-bob 3.2s ease-in-out infinite;
+}
+
+.mascot-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 4.5s ease-in-out infinite;
+}
+
+.mascot-tail-wag {
+  transform-box: fill-box;
+  transform-origin: 15% 85%;
+  animation: mascot-tail 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-float,
+  .mascot-eye,
+  .mascot-tail-wag {
+    animation: none;
+  }
+}

@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { withBase } from '../../lib/base';
 
 export async function getStaticPaths() {
   const notes = await getCollection('notes', ({ data }) => !data.draft);
@@ -16,7 +17,7 @@ const { Content } = await render(note);
 
 <BaseLayout title={note.data.title} description={note.data.summary} paper={true}>
   <article class="mx-auto max-w-[700px] px-6 py-14">
-    <a href="/notes" class="text-xs text-zinc-500 hover:text-zinc-900">
+    <a href={withBase('/notes')} class="text-xs text-zinc-500 hover:text-zinc-900">
       返回实战笔记
     </a>
 

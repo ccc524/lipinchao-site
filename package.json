@@ -7,22 +7,31 @@
     "dev": "astro dev",
     "build": "astro build",
     "postbuild": "node scripts/precompress.mjs",
+    "kb:index": "node scripts/build-kb-index.mjs",
+    "chat:dev": "node server/chat-server.mjs",
     "build:wasm": "cargo build --manifest-path rust/lidar-voxel-rs/Cargo.toml --target wasm32-unknown-unknown --release && wasm-bindgen --target web --no-typescript --out-dir public/vendor/lidar_voxel rust/lidar-voxel-rs/target/wasm32-unknown-unknown/release/lidar_voxel_rs.wasm",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "deploy": "powershell -ExecutionPolicy Bypass -File scripts/deploy-remote.ps1"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.2.0",
     "@astrojs/react": "^7.1.10",
+    "@hono/node-server": "^2.1.13",
     "@mujoco/mujoco": "^4.1.0",
+    "@orama/orama": "^3.1.18",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
     "@types/three": "^0.187.0",
     "astro": "^7.5.2",
+    "dotenv": "^18.0.10",
+    "hono": "^5.0.3",
+    "mammoth": "^1.13.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

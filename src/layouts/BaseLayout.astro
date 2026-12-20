@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import AiAssistantWidget from '../components/AiAssistantWidget';
 import { profile } from '../data/profile';
+import { withBase } from '../lib/base';
 
 interface Props {
   title?: string;
@@ -23,13 +25,13 @@ const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — 
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <meta name="description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content="/og-card.svg" />
+    <meta property="og:image" content={new URL(withBase('/og-card.svg'), Astro.site || 'https://soulmaker.cc').href} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0e1013" />
     <title>{fullTitle}</title>
@@ -40,5 +42,6 @@ const fullTitle = title ? `${title} — ${profile.name}` : `${profile.name} — 
       <slot />
     </main>
     <Footer paper={paper} />
+    <AiAssistantWidget client:idle paper={paper} />
   </body>
 </html>

@@ -1,5 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import { withBase } from '../lib/base';
 
 interface Props {
   project: CollectionEntry<'projects'>;
@@ -9,7 +10,7 @@ const d = project.data;
 ---
 
 <a
-  href={`/projects/${project.id}`}
+  href={withBase(`/projects/${project.id}`)}
   data-category={d.category}
   class="project-row group block border-b border-ink-700/80 py-7 transition-colors first:border-t hover:bg-ink-900/45 sm:px-3"
 >

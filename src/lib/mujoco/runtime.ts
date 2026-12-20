@@ -1,3 +1,5 @@
+import { withBase } from '../base';
+
 export interface UnpackedEntry {
   path: string;
   data: Uint8Array;
@@ -102,8 +104,8 @@ export function loadG1RuntimeAndAssets(
       emitProgress(3, '正在并行加载 MuJoCo 4.1 WASM 与轻量化网格...');
 
       const nativeImport = new Function('u', 'return import(u)') as (url: string) => Promise<any>;
-      const mjJsUrl = new URL('/vendor/mujoco.js', window.location.origin).href;
-      const mjWasmUrl = new URL('/vendor/mujoco.wasm', window.location.origin).href;
+      const mjJsUrl = new URL(withBase('/vendor/mujoco.js'), window.location.origin).href;
+      const mjWasmUrl = new URL(withBase('/vendor/mujoco.wasm'), window.location.origin).href;
 
       // 预取 WASM 以便精确统计字节进度并写入浏览器缓存
       const [wasmBytes, packRaw, policyRaw, mjMod] = await Promise.all([
@@ -111,11 +113,11 @@ export function loadG1RuntimeAndAssets(
           wasmRatio = r;
           updateOverall('正在加载 MuJoCo 4.1 物理引擎...');
         }),
-        fetchWithProgress('/models/unitree_g1/g1_slim.pack', 3_376_000, (r) => {
+        fetchWithProgress(withBase('/models/unitree_g1/g1_slim.pack'), 3_376_000, (r) => {
           packRatio = r;
           updateOverall('正在加载宇树 G1 轻量化网格...');
         }),
-        fetchWithProgress('/models/unitree_g1/g1_policy.bin', 124_600, (r) => {
+        fetchWithProgress(withBase('/models/unitree_g1/g1_policy.bin'), 124_600, (r) => {
           polRatio = r;
           updateOverall('正在加载 47 维 LSTM 强化学习步态权重...');
         }),

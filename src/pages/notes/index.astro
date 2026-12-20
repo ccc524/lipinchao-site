@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { withBase } from '../../lib/base';
 
 const notes = (await getCollection('notes', ({ data }) => !data.draft)).sort((a, b) =>
   b.data.date.localeCompare(a.data.date),
@@ -19,7 +20,7 @@ const notes = (await getCollection('notes', ({ data }) => !data.draft)).sort((a,
     <div class="mt-8 divide-y divide-ink-700/80 border-y border-ink-700/80">
       {
         notes.map((note) => (
-          <a href={`/notes/${note.id}`} class="group block py-6 transition-colors hover:bg-ink-900/40 sm:px-3">
+          <a href={withBase(`/notes/${note.id}`)} class="group block py-6 transition-colors hover:bg-ink-900/40 sm:px-3">
             <div class="grid gap-2 sm:grid-cols-12 sm:items-baseline">
               <div class="font-mono text-xs text-muted sm:col-span-3">{note.data.date}</div>
               <div class="sm:col-span-9">

@@ -1,11 +1,12 @@
 ---
 import { nav, profile } from '../data/profile';
+import { stripBase, withBase } from '../lib/base';
 
 interface Props {
   paper?: boolean;
 }
 const { paper = false } = Astro.props;
-const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const path = stripBase(Astro.url.pathname);
 const isActive = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
 ---
 
@@ -16,7 +17,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
   ]}
 >
   <div class="mx-auto flex h-full max-w-5xl items-center justify-between px-6">
-    <a href="/" class="flex items-baseline gap-2.5">
+    <a href={withBase('/')} class="flex items-baseline gap-2.5">
       <span class:list={['text-base font-semibold tracking-tight', paper ? 'text-zinc-900' : 'text-fg']}>
         {profile.name}
       </span>
@@ -29,7 +30,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
       {
         nav.map((item) => (
           <a
-            href={item.href}
+            href={withBase(item.href)}
             class:list={[
               'relative py-1 text-sm transition-colors',
               isActive(item.href)
@@ -66,7 +67,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path === href 
     {
       nav.map((item) => (
         <a
-          href={item.href}
+          href={withBase(item.href)}
           class:list={[
             'block px-6 py-3 text-sm',
             isActive(item.href) ? 'font-medium text-accent' : paper ? 'text-zinc-700' : 'text-fg',

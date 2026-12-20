@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { withBase } from '../../lib/base';
 import { filterLidarPoints as filterLidarPointsTs } from '../../lib/lidar/voxel';
 
 interface WasmBindgenModule {
@@ -187,8 +188,8 @@ export default function RustPointCloudBench() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const jsUrl = new URL('/vendor/lidar_voxel/lidar_voxel_rs.js', window.location.origin).href;
-      const wasmUrl = new URL('/vendor/lidar_voxel/lidar_voxel_rs_bg.wasm', window.location.origin).href;
+      const jsUrl = new URL(withBase('/vendor/lidar_voxel/lidar_voxel_rs.js'), window.location.origin).href;
+      const wasmUrl = new URL(withBase('/vendor/lidar_voxel/lidar_voxel_rs_bg.wasm'), window.location.origin).href;
       const mod = (await new Function('u', 'return import(u)')(jsUrl)) as WasmBindgenModule;
       await mod.default(wasmUrl);
       if (cancelled) return;

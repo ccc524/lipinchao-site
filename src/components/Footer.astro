@@ -1,5 +1,6 @@
 ---
 import { profile, TODO } from '../data/profile';
+import { withBase } from '../lib/base';
 interface Props {
   paper?: boolean;
 }
@@ -18,8 +19,12 @@ const hasGithub = c.github && c.github !== TODO;
     </div>
     <div class="flex flex-wrap items-center gap-5">
       {hasEmail && <a href={`mailto:${c.email}`} class="hover:text-fg">{c.email}</a>}
-      {hasGithub && <a href={c.github} class="hover:text-fg">GitHub</a>}
-      <a href="/about" class="hover:text-fg">联系方式与简历</a>
+      {hasGithub && (
+        <a href={c.github} target="_blank" rel="noopener noreferrer" class="hover:text-fg">
+          GitHub (@{c.githubHandle || 'ccc524'})
+        </a>
+      )}
+      <a href={withBase('/about#contact')} class="hover:text-fg">微信与联系方式</a>
     </div>
   </div>
 </footer>

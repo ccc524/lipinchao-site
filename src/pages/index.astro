@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import G1HeroStage from '../components/G1HeroStage.astro';
 import ProjectCard from '../components/ProjectCard.astro';
+import { withBase } from '../lib/base';
 
 const allProjects = (await getCollection('projects', ({ data }) => !data.draft)).sort(
   (a, b) => a.data.order - b.data.order,
@@ -18,7 +19,7 @@ const featuredProjects = allProjects.filter((p) => p.data.featured);
   <section class="mx-auto max-w-5xl px-6 py-16 md:py-20">
     <div class="flex items-baseline justify-between pb-6">
       <h2 class="text-xl font-semibold text-fg">重点项目</h2>
-      <a href="/projects" class="text-sm text-muted transition-colors hover:text-accent">
+      <a href={withBase('/projects')} class="text-sm text-muted transition-colors hover:text-accent">
         全部 {allProjects.length} 个项目
       </a>
     </div>

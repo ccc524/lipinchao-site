@@ -2,6 +2,7 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import DemoSlot from '../../components/DemoSlot.astro';
+import { withBase } from '../../lib/base';
 
 export async function getStaticPaths() {
   const projects = (await getCollection('projects', ({ data }) => !data.draft)).sort(
@@ -25,7 +26,7 @@ const { Content } = await render(project);
 <BaseLayout title={d.title} description={d.summary}>
   <article class="mx-auto max-w-5xl px-6 py-14 md:py-18">
     <div class="mx-auto max-w-3xl">
-      <a href="/projects" class="text-xs text-muted transition-colors hover:text-fg">
+      <a href={withBase('/projects')} class="text-xs text-muted transition-colors hover:text-fg">
         返回项目列表
       </a>
     </div>
@@ -85,7 +86,7 @@ const { Content } = await render(project);
     <nav class="mx-auto mt-14 grid max-w-3xl gap-6 border-t border-ink-700 pt-8 text-sm sm:grid-cols-2">
       {
         prev ? (
-          <a href={`/projects/${prev.id}`} class="group block">
+          <a href={withBase(`/projects/${prev.id}`)} class="group block">
             <span class="text-xs text-muted">上一篇</span>
             <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
               {prev.data.title}
@@ -97,7 +98,7 @@ const { Content } = await render(project);
       }
       {
         next && (
-          <a href={`/projects/${next.id}`} class="group block sm:text-right">
+          <a href={withBase(`/projects/${next.id}`)} class="group block sm:text-right">
             <span class="text-xs text-muted">下一篇</span>
             <span class="mt-1 block font-medium text-fg transition-colors group-hover:text-accent">
               {next.data.title}
