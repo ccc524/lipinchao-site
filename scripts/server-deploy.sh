@@ -2,6 +2,9 @@
 set -euo pipefail
 
 APP_ROOT="/opt/lipinchao-site"
+if [[ -d "$APP_ROOT/runtime/node/bin" ]]; then
+  export PATH="$APP_ROOT/runtime/node/bin:$PATH"
+fi
 REPO_DIR="$APP_ROOT/repo"
 SHARED_DIR="$APP_ROOT/shared"
 RELEASES_DIR="$APP_ROOT/releases"
